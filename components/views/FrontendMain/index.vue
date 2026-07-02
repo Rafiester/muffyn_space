@@ -21,6 +21,7 @@ interface Profile {
   avatar: string;
   meta_title?: string;
   meta_description?: string;
+  faviconUrl?: string;
   socials: Record<string, SocialCard | string>;
 }
 
@@ -65,7 +66,7 @@ const pageTitle = computed(() => {
 const pageDescription = computed(() => (profile.value as any)?.meta_description || profile.value?.socials?.meta_description || profile.value?.bio || 'Personal links and portfolio.');
 
 const faviconUrl = computed(() => {
-  return profile.value?.avatar || '/favicon.ico';
+  return profile.value?.faviconUrl || profile.value?.avatar || '/favicon.ico';
 });
 
 useHead({
@@ -154,6 +155,7 @@ async function loadData() {
         meta_title: parsed.meta_title || parsed.socials?.meta_title || '',
         meta_description: parsed.meta_description || parsed.socials?.meta_description || '',
         electricAccentColor: parsed.electricAccentColor || parsed.electric_accent_color || '',
+        faviconUrl: parsed.faviconUrl || '',
         socials: migrateSocials(parsed.socials)
       } as any;
       const pTheme = parsed.active_theme || parsed.activeTheme;
@@ -213,6 +215,7 @@ async function loadData() {
         avatar: profileDataDb.avatar_url,
         meta_title: profileDataDb.socials?.meta_title || '',
         meta_description: profileDataDb.socials?.meta_description || '',
+        faviconUrl: profileDataDb.socials?.favicon_url || '',
         socials: migrateSocials(profileDataDb.socials),
       };
       profile.value = mappedProfile;

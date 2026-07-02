@@ -28,6 +28,7 @@ interface Profile {
   meta_title?: string;
   meta_description?: string;
   electricAccentColor?: string;
+  faviconUrl?: string;
   socials: Record<string, SocialCard | string> | any;
 }
 
@@ -234,6 +235,7 @@ onMounted(async () => {
           meta_title: parsed.meta_title || '',
           meta_description: parsed.meta_description || '',
           electricAccentColor: parsed.electricAccentColor || undefined,
+          faviconUrl: parsed.faviconUrl || '',
           socials: migrateSocials(parsed.socials)
         };
       } else {
@@ -243,6 +245,7 @@ onMounted(async () => {
           meta_title: '',
           meta_description: '',
           electricAccentColor: profileData.settings?.electricAccentColor || undefined,
+          faviconUrl: '',
           socials: migrateSocials(profileData.profile.socials)
         } as Profile;
       }
@@ -312,6 +315,7 @@ onMounted(async () => {
           meta_title: rawSocials.meta_title || '',
           meta_description: rawSocials.meta_description || '',
           electricAccentColor: dbProfile.electric_accent_color || profileData.settings?.electricAccentColor || undefined,
+          faviconUrl: rawSocials.favicon_url || '',
           socials: migrateSocials(rawSocials)
         };
 
@@ -375,6 +379,7 @@ onMounted(async () => {
           meta_title: parsed.meta_title || '',
           meta_description: parsed.meta_description || '',
           electricAccentColor: parsed.electricAccentColor || undefined,
+          faviconUrl: parsed.faviconUrl || '',
           socials: migrateSocials(parsed.socials)
         };
       } else {
@@ -384,6 +389,7 @@ onMounted(async () => {
           meta_title: '',
           meta_description: '',
           electricAccentColor: profileData.settings?.electricAccentColor || undefined,
+          faviconUrl: '',
           socials: migrateSocials(profileData.profile.socials)
         } as Profile;
       }
@@ -410,9 +416,9 @@ const handleProfileChange = (key: keyof Profile, value: any) => {
   };
 };
 
-// Handle updates to settings fields (theme & meta)
+// Handle updates to settings fields (theme & meta & favicon)
 const handleSettingsChange = (
-  key: 'active_theme' | 'meta_title' | 'meta_description' | 'electricAccentColor',
+  key: 'active_theme' | 'meta_title' | 'meta_description' | 'electricAccentColor' | 'faviconUrl',
   value: string
 ) => {
   profile.value = {
@@ -524,7 +530,8 @@ const saveAllChanges = async () => {
     const updatedSocials = {
       ...profile.value.socials,
       meta_title: profile.value.meta_title || null,
-      meta_description: profile.value.meta_description || null
+      meta_description: profile.value.meta_description || null,
+      favicon_url: profile.value.faviconUrl || null
     };
 
     const { error: profileUpdateErr } = await supabase
@@ -808,7 +815,8 @@ onBeforeUnmount(() => {
               active_theme: profile.active_theme,
               meta_title: profile.meta_title,
               meta_description: profile.meta_description,
-              electricAccentColor: profile.electricAccentColor
+              electricAccentColor: profile.electricAccentColor,
+              faviconUrl: profile.faviconUrl
             }" 
             @change="handleSettingsChange" 
           />

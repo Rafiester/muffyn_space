@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
+import AvatarUploader from '../AvatarUploader/index.vue';
 
 type Theme = 'clean-light' | 'pitch-dark' | 'retro' | 'fluent' | 'solarized' | 'electric';
 
@@ -8,6 +9,7 @@ interface Settings {
   meta_title?: string;
   meta_description?: string;
   electricAccentColor?: string;
+  faviconUrl?: string;
 }
 
 const props = defineProps<{
@@ -17,6 +19,47 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'change', key: keyof Settings, value: string): void;
 }>();
+
+const selectedFile = ref<File | null>(null);
+const showCropper = ref(false);
+const showPreview = ref(false);
+const showRemoveConfirm = ref(false);
+
+const handleFileInput = (e: Event) => {
+  const target = e.target as HTMLInputElement;
+  const file = target.files?.[0];
+  if (!file) return;
+
+  // Validation: PNG/JPG/ICO support
+  const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/x-icon', 'image/vnd.microsoft.icon'];
+  if (!validTypes.includes(file.type) && !file.name.endsWith('.ico')) {
+    alert("Invalid format! Only PNG, JPG/JPEG, and ICO files are supported.");
+    target.value = '';
+    return;
+  }
+
+  // Validation: Max limit 1MB
+  const maxLimit = 1 * 1024 * 1024;
+  if (file.size > maxLimit) {
+    alert("File is too large! Maximum allowed size is 1MB.");
+    target.value = '';
+    return;
+  }
+
+  selectedFile.value = file;
+  showCropper.value = true;
+  target.value = '';
+};
+
+const handleCropSuccess = (base64: string) => {
+  emit('change', 'faviconUrl', base64);
+  showCropper.value = false;
+};
+
+const confirmRemoveFavicon = () => {
+  emit('change', 'faviconUrl', '');
+  showRemoveConfirm.value = false;
+};
 
 const showPicker = ref(false);
 const pickerRef = ref<HTMLElement | null>(null);
@@ -240,6 +283,98 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- Favicon Settings Card -->
+    <div class="bg-white/[0.02] border border-white/[0.04] p-6 rounded-2xl backdrop-blur-sm mt-6">
+      <h2 class="text-xs font-bold uppercase tracking-[0.12em] !text-white/30 mb-6">
+        Favicon Settings
+      </h2>
+
+      <div class="space-y-5">
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-white/25 mb-2">Custom Favicon File</label>
+          <div class="flex flex-col sm:flex-row items-center sm:items-start gap-4">
+            <!-- Favicon Preview -->
+            <div class="w-16 h-16 rounded-xl overflow-hidden bg-white/[0.03] border border-white/[0.06] flex items-center justify-center shrink-0">
+              <img v-if="settings.faviconUrl" :src="settings.faviconUrl" alt="Favicon Preview" class="w-full h-full object-contain p-1" />
+              <svg v-else xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8 text-white/20">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0 1 12 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 0 1 3 12c0-.778.099-1.533.284-2.253" />
+              </svg>
+            </div>
+
+            <!-- Upload actions and description -->
+            <div class="flex-1 w-full space-y-2 text-center sm:text-left">
+              <div class="flex flex-col sm:flex-row items-center gap-2 w-full">
+                <label class="px-4 py-2.5 bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] hover:border-white/10 text-white/80 hover:text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center sm:shrink-0 w-full sm:w-auto h-10">
+                  <span>Upload Favicon</span>
+                  <input
+                    type="file"
+                    accept="image/*,.ico"
+                    class="hidden"
+                    @change="handleFileInput"
+                  />
+                </label>
+
+                <button
+                  v-if="settings.faviconUrl"
+                  type="button"
+                  @click="showRemoveConfirm = true"
+                  class="px-4 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 hover:border-rose-500/30 text-rose-400 rounded-xl text-xs font-bold transition-all h-10 w-full sm:w-auto flex items-center justify-center"
+                >
+                  Remove Favicon
+                </button>
+              </div>
+              <span class="text-[10px] text-white/20 block">
+                Max size: 1MB. PNG, JPG, and ICO formats supported.
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cropper Modal -->
+    <AvatarUploader
+      v-if="showCropper && selectedFile"
+      :file="selectedFile"
+      @crop="handleCropSuccess"
+      @close="showCropper = false"
+    />
+
+    <!-- Remove Favicon Confirmation Modal -->
+    <Teleport to="body">
+      <div v-if="showRemoveConfirm" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div 
+          class="fixed inset-0 bg-[#090a0f]/80 backdrop-blur-sm transition-opacity duration-300"
+          @click="showRemoveConfirm = false"
+        />
+        <div class="bg-[#1e1d23] border border-white/[0.04] rounded-2xl w-full max-w-sm p-6 shadow-2xl relative z-10 animate-fadeIn text-center">
+          <div class="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-4">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.34 9m-4.72 0-.34-9m9.96-3.243a3.003 3.003 0 0 0-3-2.731H12h-1.682a3.003 3.003 0 0 0-3 2.731M19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H8.25A2.25 2.25 0 0 1 6 18.75V14m12-6.875h-12" />
+            </svg>
+          </div>
+          <h3 class="text-base font-bold text-white mb-2">Remove Custom Favicon?</h3>
+          <p class="text-xs text-white/40 mb-6 px-2 leading-relaxed">
+            Your custom favicon will be removed and fall back to the default icon.
+          </p>
+          <div class="flex items-center justify-center gap-3">
+            <button
+              @click="showRemoveConfirm = false"
+              class="px-4 py-2 bg-white/[0.03] border border-white/[0.06] hover:bg-white/[0.06] text-white/70 hover:text-white text-xs font-semibold rounded-xl transition-all min-w-[80px]"
+            >
+              Cancel
+            </button>
+            <button
+              @click="confirmRemoveFavicon"
+              class="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-rose-600/20 transition-all min-w-[80px]"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
