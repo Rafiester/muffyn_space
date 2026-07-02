@@ -52,28 +52,6 @@ const saving = ref(false);
 const toast = ref<{ message: string; type: 'success' | 'error' } | null>(null);
 const mobileSidebarOpen = ref(false);
 
-const faviconUrl = computed(() => {
-  return profile.value?.avatar || '/favicon.ico';
-});
-
-useHead({
-  title: 'CMS Space',
-  htmlAttrs: {
-    style: 'background-color: #1e1d23 !important;'
-  },
-  bodyAttrs: {
-    style: 'background-color: #1e1d23 !important;'
-  },
-  meta: [
-    {
-      name: 'theme-color',
-      content: '#1e1d23'
-    }
-  ],
-  link: [
-    { rel: 'icon', type: 'image/x-icon', href: faviconUrl }
-  ]
-});
 // Tab State
 const activeTab = ref<TabType>('dashboard');
 
@@ -103,6 +81,29 @@ const profile = ref<Profile>({
   meta_description: '',
   electricAccentColor: '',
   socials: migrateSocials(null)
+});
+
+const faviconUrl = computed(() => {
+  return profile.value?.faviconUrl || profile.value?.avatar || '/favicon.ico';
+});
+
+useHead({
+  title: 'CMS Space',
+  htmlAttrs: {
+    style: 'background-color: #1e1d23 !important;'
+  },
+  bodyAttrs: {
+    style: 'background-color: #1e1d23 !important;'
+  },
+  meta: [
+    {
+      name: 'theme-color',
+      content: '#1e1d23'
+    }
+  ],
+  link: [
+    { rel: 'icon', type: 'image/x-icon', href: faviconUrl }
+  ]
 });
 
 // Links State
