@@ -29,5 +29,9 @@ export const hasSupabaseConfig = Boolean(
 );
 
 export const supabase: SupabaseClient | null = hasSupabaseConfig
-  ? createClient(supabaseUrl, supabaseAnonKey)
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: false
+      }
+    })
   : null;
