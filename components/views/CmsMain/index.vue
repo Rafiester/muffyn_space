@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
 import profileData from '../../../data/mockData.json';
 import { supabase, hasSupabaseConfig } from '../../../lib/supabase';
 
@@ -109,6 +109,9 @@ useHead({
 // Links State
 const links = ref<LinkItem[]>([]);
 const profileId = ref<string | null>(null);
+
+const totalLinksCount = computed(() => links.value.length);
+const activeLinksCount = computed(() => links.value.filter(l => l.is_active !== false).length);
 
 // Universal Delete Modal State
 const deleteTargetIndex = ref<number | null>(null);
@@ -786,10 +789,65 @@ onBeforeUnmount(() => {
 
         <!-- Tab Panels -->
         <!-- Dashboard -->
-        <div v-if="activeTab === 'dashboard'" class="flex-1 flex items-center justify-center py-20">
-          <p class="text-xs text-slate-500 text-center max-w-sm leading-relaxed">
-            Dashboard main view is currently empty. Navigate to other sections in the sidebar to configure content.
-          </p>
+        <div v-if="activeTab === 'dashboard'" class="space-y-8 animate-fadeIn max-w-5xl mx-auto w-full px-6 py-4">
+          <!-- Welcome SaaS Banner -->
+          <div class="bg-gradient-to-r from-white/[0.02] to-white/[0.01] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden group">
+            <div class="absolute -right-16 -top-16 w-48 h-48 bg-[#af413c]/10 rounded-full blur-[80px] group-hover:bg-[#af413c]/15 transition-all duration-700" />
+            <div class="relative z-10 space-y-2">
+              <h2 class="text-lg font-bold text-white tracking-wide">
+                Welcome back, {{ profile.name || 'Admin' }}!
+              </h2>
+              <p class="text-xs text-white/40 max-w-lg leading-relaxed">
+                Here is a quick snapshot of your personal link-in-bio dashboard content. Manage cards, customize your experience settings, and check public analytics.
+              </p>
+            </div>
+          </div>
+
+          <!-- Fluent KPI Grid -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Total Cards Indicator Card -->
+            <div class="bg-white/[0.02] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden group hover:border-white/10 transition-all duration-300 shadow-xl">
+              <div class="absolute -right-8 -bottom-8 w-32 h-32 bg-indigo-500/5 rounded-full blur-3xl group-hover:bg-indigo-500/10 transition-all duration-500" />
+              <div class="flex items-center justify-between">
+                <div class="space-y-4">
+                  <span class="text-[10px] font-bold uppercase tracking-widest text-white/30">Total Cards</span>
+                  <div class="text-4xl font-extrabold text-white tracking-tight leading-none">
+                    {{ totalLinksCount }}
+                  </div>
+                  <p class="text-[10px] text-white/40">
+                    Total links in your profile.
+                  </p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-110 transition-transform duration-300">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- Active Cards Indicator Card -->
+            <div class="bg-white/[0.02] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden group hover:border-white/10 transition-all duration-300 shadow-xl">
+              <div class="absolute -right-8 -bottom-8 w-32 h-32 bg-emerald-500/5 rounded-full blur-3xl group-hover:bg-emerald-500/10 transition-all duration-500" />
+              <div class="flex items-center justify-between">
+                <div class="space-y-4">
+                  <span class="text-[10px] font-bold uppercase tracking-widest text-white/30">Active Cards</span>
+                  <div class="text-4xl font-extrabold text-white tracking-tight leading-none flex items-center gap-2">
+                    {{ activeLinksCount }}
+                    <span class="inline-flex w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                  </div>
+                  <p class="text-[10px] text-white/40">
+                    Visible links on your public landing page.
+                  </p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-110 transition-transform duration-300">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- About -->
