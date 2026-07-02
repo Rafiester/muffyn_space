@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue';
-import { useRouter } from '#app';
 import profileData from '../../../data/mockData.json';
 import { supabase, hasSupabaseConfig } from '../../../lib/supabase';
 

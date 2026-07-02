@@ -1,5 +1,3 @@
-import { defineNuxtRouteMiddleware, navigateTo, useCookie } from '#app';
-
 const safeBase64UrlDecode = (str: string): any => {
   let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
   while (base64.length % 4) {

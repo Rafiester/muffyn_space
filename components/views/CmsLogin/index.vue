@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import { useRouter } from '#app';
 import { supabase, hasSupabaseConfig } from '../../../lib/supabase';
 
 const router = useRouter();
