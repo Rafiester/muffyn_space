@@ -4,12 +4,6 @@ import { useRouter } from '#app';
 import profileData from '../../../data/mockData.json';
 import { supabase, hasSupabaseConfig } from '../../../lib/supabase';
 
-import ProfileEditor from '../../admin/ProfileEditor/index.vue';
-import SocialsEditor from '../../admin/SocialsEditor/index.vue';
-import LinksManager from '../../admin/LinksManager/index.vue';
-import SettingsEditor from '../../admin/SettingsEditor/index.vue';
-import Sidebar from '../../admin/Sidebar/index.vue';
-
 
 type Theme = 'clean-light' | 'pitch-dark' | 'retro' | 'fluent' | 'solarized';
 type TabType = 'dashboard' | 'home' | 'about' | 'settings';
@@ -721,7 +715,7 @@ onBeforeUnmount(() => {
       class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden transition-opacity duration-300"
     />
 
-    <Sidebar
+    <AdminSidebar
       :activeTab="activeTab"
       :mobileOpen="mobileSidebarOpen"
       @tabSelect="(tab) => { activeTab = tab; mobileSidebarOpen = false; }"
@@ -785,11 +779,11 @@ onBeforeUnmount(() => {
 
         <!-- About -->
         <div v-else-if="activeTab === 'about'" class="space-y-6 animate-fadeIn">
-          <ProfileEditor 
+          <AdminProfileEditor 
             :profile="profile" 
             @change="handleProfileChange" 
           />
-          <SocialsEditor 
+          <AdminSocialsEditor 
             :socials="profile.socials" 
             @change="handleSocialChange" 
           />
@@ -797,7 +791,7 @@ onBeforeUnmount(() => {
 
         <!-- Items -->
         <div v-else-if="activeTab === 'home'" class="animate-fadeIn">
-          <LinksManager
+          <AdminLinksManager
             :links="links"
             :saving="saving"
             @addLink="addLink"
@@ -810,7 +804,7 @@ onBeforeUnmount(() => {
 
         <!-- Settings -->
         <div v-else-if="activeTab === 'settings'" class="animate-fadeIn">
-          <SettingsEditor 
+          <AdminSettingsEditor 
             :settings="{
               active_theme: profile.active_theme,
               meta_title: profile.meta_title,

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import AvatarUploader from '../AvatarUploader/index.vue';
 
 type Theme = 'clean-light' | 'pitch-dark' | 'retro' | 'fluent' | 'solarized';
 
@@ -230,7 +229,7 @@ const confirmRemoveAvatar = () => {
     </div>
 
     <!-- Interactive Canvas Cropper Modal -->
-    <AvatarUploader 
+    <AdminAvatarUploader 
       v-if="showCropper" 
       :file="selectedFile!" 
       @crop="handleCropSuccess" 

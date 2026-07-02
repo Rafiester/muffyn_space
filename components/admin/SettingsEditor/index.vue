@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
-import AvatarUploader from '../AvatarUploader/index.vue';
 
 type Theme = 'clean-light' | 'pitch-dark' | 'retro' | 'fluent' | 'solarized' | 'electric';
 
@@ -334,7 +333,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Cropper Modal -->
-    <AvatarUploader
+    <AdminAvatarUploader
       v-if="showCropper && selectedFile"
       :file="selectedFile"
       @crop="handleCropSuccess"
