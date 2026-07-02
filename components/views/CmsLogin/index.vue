@@ -59,7 +59,7 @@ function generateRealJWT(payloadData: object, secret: string = 'antigravity-secr
   return `${headerPart}.${payloadPart}.${signaturePart}`;
 }
 
-const trackLastLogin = () => {
+const trackLastLogin = (role: string, email: string) => {
   if (typeof window !== 'undefined') {
     const currentLast = localStorage.getItem('cms-last-login');
     if (currentLast) {
@@ -68,6 +68,14 @@ const trackLastLogin = () => {
       localStorage.setItem('cms-prev-login', new Date().toISOString());
     }
     localStorage.setItem('cms-last-login', new Date().toISOString());
+
+    const history = JSON.parse(localStorage.getItem('cms-login-history') || '[]');
+    history.unshift({
+      role,
+      email,
+      timestamp: new Date().toISOString()
+    });
+    localStorage.setItem('cms-login-history', JSON.stringify(history.slice(0, 5)));
   }
 };
 
@@ -100,7 +108,7 @@ const handleLogin = async (e: Event) => {
 
       setCookie('admin-access-token', realAccessToken, 3600);
       setCookie('admin-refresh-token', realRefreshToken, 604800);
-      trackLastLogin();
+      trackLastLogin('Super Admin', 'superadmin@example.com');
       localStorage.setItem('admin-session', 'true');
       router.push('/th3w3b4dm1n');
     }, 600);
@@ -124,7 +132,20 @@ const handleLogin = async (e: Event) => {
         if (data.session.refresh_token) {
           setCookie('admin-refresh-token', data.session.refresh_token, 604800);
         }
-        trackLastLogin();
+
+        let userRole = 'Admin';
+        try {
+          const { data: userData } = await supabase
+            .from('cms_users')
+            .select('role')
+            .eq('email', data.session.user.email?.toLowerCase().trim())
+            .maybeSingle();
+          if (userData) {
+            userRole = userData.role;
+          }
+        } catch (e) {}
+
+        trackLastLogin(userRole, data.session.user.email || 'admin@example.com');
         localStorage.setItem('admin-session', 'true');
         router.push('/th3w3b4dm1n');
         return;

@@ -116,6 +116,28 @@ const activeLinksCount = computed(() => links.value.filter(l => l.is_active !== 
 const currentUserEmail = ref<string | null>(null);
 const currentUserRole = ref<'Super Admin' | 'Admin'>('Admin');
 const lastLoginTime = ref<string | null>(null);
+const loginHistory = ref<{ role: string; email: string; timestamp: string }[]>([]);
+
+const formatSessionItem = (item: { role: string; timestamp: string }) => {
+  try {
+    const date = new Date(item.timestamp);
+    const hours = String(date.getHours()).padStart(2, '0');
+    const minutes = String(date.getMinutes()).padStart(2, '0');
+    
+    let tz = 'WIB';
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(date);
+      const tzPart = parts.find(p => p.type === 'timeZoneName');
+      if (tzPart) {
+        tz = tzPart.value;
+      }
+    } catch (e) {}
+
+    return `${item.role} - Logged on ${hours}.${minutes} ${tz}`;
+  } catch (e) {
+    return `${item.role} - Logged on N/A`;
+  }
+};
 
 const formatLastLogin = (isoString: string | null) => {
   if (!isoString) return 'First Session';
@@ -204,6 +226,14 @@ let expiryCheckInterval: any = null;
 onMounted(async () => {
   if (typeof window !== 'undefined') {
     lastLoginTime.value = localStorage.getItem('cms-prev-login');
+    const savedHistory = localStorage.getItem('cms-login-history');
+    if (savedHistory) {
+      loginHistory.value = JSON.parse(savedHistory);
+    } else {
+      loginHistory.value = [
+        { role: 'Super Admin', email: 'superadmin@example.com', timestamp: new Date().toISOString() }
+      ];
+    }
   }
 
   const accessToken = getCookie('admin-access-token');
@@ -911,13 +941,20 @@ onBeforeUnmount(() => {
             <div class="bg-white/[0.02] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden group hover:border-white/10 transition-all duration-300 shadow-xl">
               <div class="absolute -right-8 -bottom-8 w-32 h-32 bg-amber-500/5 rounded-full blur-3xl group-hover:bg-amber-500/10 transition-all duration-500" />
               <div class="flex items-center justify-between">
-                <div class="space-y-4">
-                  <span class="text-[10px] font-bold uppercase tracking-widest text-white/30">Last Login</span>
-                  <div class="text-[16px] md:text-[18px] font-extrabold text-white tracking-tight leading-normal min-h-[40px] flex items-center">
-                    {{ formatLastLogin(lastLoginTime) }}
+                <div class="space-y-4 w-full">
+                  <span class="text-[10px] font-bold uppercase tracking-widest text-white/30">Last Login Sessions</span>
+                  <div class="space-y-1.5 mt-2 min-h-[48px]">
+                    <div 
+                      v-for="(session, index) in loginHistory.slice(0, 3)" 
+                      :key="index"
+                      class="text-[11px] font-bold text-white/80 flex items-center gap-1.5"
+                    >
+                      <span class="inline-flex w-1.5 h-1.5 rounded-full bg-amber-400/80 shrink-0" />
+                      <span class="truncate">{{ formatSessionItem(session) }}</span>
+                    </div>
                   </div>
                   <p class="text-[10px] text-white/40">
-                    Previous session tracking.
+                    Recent administration sessions.
                   </p>
                 </div>
                 <div class="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-110 transition-transform duration-300">
