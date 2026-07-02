@@ -66,3 +66,24 @@ VALUES
     ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Figma Design Resources', 'Download free Tailwind UI components and Figma UI kits.', 'https://figma.com', 'figma', true, false, '#0acf83', 4),
     ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Open Source Contributions', 'Check out my repositories, stars, and pull requests.', 'https://github.com', 'github', true, false, '#171717', 5)
 ON CONFLICT DO NOTHING;
+
+-- 3. Create cms_users table for User Role Management
+CREATE TABLE IF NOT EXISTS public.cms_users (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    email TEXT NOT NULL UNIQUE,
+    role TEXT NOT NULL DEFAULT 'Admin' CHECK (role IN ('Super Admin', 'Admin')),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+-- Enable RLS for cms_users
+ALTER TABLE public.cms_users ENABLE ROW LEVEL SECURITY;
+
+-- Create Policies for cms_users (Only authenticated admin users can read/write)
+CREATE POLICY "Allow authenticated read cms_users" ON public.cms_users FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Allow all actions for authenticated users on cms_users" ON public.cms_users FOR ALL TO authenticated USING (true);
+
+-- Insert initial Super Admin user (replace with actual admin email)
+INSERT INTO public.cms_users (email, role)
+VALUES ('admin@example.com', 'Super Admin')
+ON CONFLICT (email) DO NOTHING;

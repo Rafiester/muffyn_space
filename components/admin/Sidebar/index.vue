@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
 
-export type TabType = 'dashboard' | 'home' | 'about' | 'settings';
+export type TabType = 'dashboard' | 'home' | 'about' | 'settings' | 'users';
 
-defineProps<{
+const props = withDefaults(defineProps<{
   activeTab: TabType;
   mobileOpen?: boolean;
-}>();
+  currentUserRole?: 'Super Admin' | 'Admin';
+}>(), {
+  mobileOpen: false,
+  currentUserRole: 'Admin'
+});
 
 const emit = defineEmits<{
   (e: 'tabSelect', tab: TabType): void;
@@ -156,6 +160,26 @@ onUnmounted(() => {
             </svg>
           </span>
           <span>Settings</span>
+        </button>
+
+        <!-- Management Users -->
+        <button
+          v-if="currentUserRole === 'Super Admin'"
+          @click="emit('tabSelect', 'users')"
+          :class="[
+            'group w-full flex items-center gap-3 px-3 py-[9px] rounded-lg text-left text-[14px] font-medium transition-all duration-150 relative',
+            activeTab === 'users'
+              ? 'bg-[#af413c]/12 text-[#e8736e]' 
+              : 'text-white/45 hover:text-white/75 hover:bg-white/[0.04]'
+          ]"
+        >
+          <div :class="['absolute left-0 w-[3px] rounded-r-full transition-all duration-200', activeTab === 'users' ? 'h-4 bg-[#af413c]' : 'h-0 bg-transparent']" />
+          <span :class="['transition-colors', activeTab === 'users' ? 'text-[#e8736e]' : 'text-white/30 group-hover:text-white/50']">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-[18px] h-[18px]">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.109A11.386 11.386 0 0 1 10.052 21a11.378 11.378 0 0 1-5.004-1.766V19.12a6.375 6.375 0 0 1 12.75 0v.009zM12 9a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0zM21 7.5a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0zM20.25 12.9a3.75 3.75 0 0 1-2.25-3.562 3.75 3.75 0 0 1 2.25-3.563v7.125z" />
+            </svg>
+          </span>
+          <span>Management Users</span>
         </button>
       </nav>
     </div>

@@ -5,7 +5,7 @@ import { supabase, hasSupabaseConfig } from '../../../lib/supabase';
 
 
 type Theme = 'clean-light' | 'pitch-dark' | 'retro' | 'fluent' | 'solarized';
-type TabType = 'dashboard' | 'home' | 'about' | 'settings';
+type TabType = 'dashboard' | 'home' | 'about' | 'settings' | 'users';
 
 interface SocialCard {
   url: string;
@@ -112,6 +112,9 @@ const profileId = ref<string | null>(null);
 
 const totalLinksCount = computed(() => links.value.length);
 const activeLinksCount = computed(() => links.value.filter(l => l.is_active !== false).length);
+
+const currentUserEmail = ref<string | null>(null);
+const currentUserRole = ref<'Super Admin' | 'Admin'>('Admin');
 
 // Universal Delete Modal State
 const deleteTargetIndex = ref<number | null>(null);
@@ -232,6 +235,8 @@ onMounted(async () => {
     const isLocalBypass = checkLocalBypass(accessToken);
 
     if (!hasSupabaseConfig || !supabase || isLocalBypass) {
+      currentUserEmail.value = 'superadmin@example.com';
+      currentUserRole.value = 'Super Admin';
       console.log("Supabase not active or local bypass session. Loading editable local state.");
       const localProfile = localStorage.getItem('cms-profile');
       const localLinks = localStorage.getItem('cms-links');
@@ -273,6 +278,36 @@ onMounted(async () => {
     }
 
     try {
+      // 1. Fetch authenticated user details and their CMS Role
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user && user.email) {
+        currentUserEmail.value = user.email;
+        const { data: userData } = await supabase
+          .from('cms_users')
+          .select('role')
+          .eq('email', user.email.toLowerCase().trim())
+          .maybeSingle();
+
+        if (userData) {
+          currentUserRole.value = userData.role as 'Super Admin' | 'Admin';
+        } else {
+          // If no users exist, promote the first logged-in user to Super Admin
+          const { count } = await supabase
+            .from('cms_users')
+            .select('*', { count: 'exact', head: true });
+
+          if (count === 0) {
+            currentUserRole.value = 'Super Admin';
+            await supabase.from('cms_users').insert({
+              email: user.email.toLowerCase().trim(),
+              role: 'Super Admin'
+            });
+          } else {
+            currentUserRole.value = 'Admin';
+          }
+        }
+      }
+
       let dbProfile: any = null;
       const { data, error: profileErr } = await supabase
         .from('profiles')
@@ -736,6 +771,7 @@ onBeforeUnmount(() => {
     <AdminSidebar
       :activeTab="activeTab"
       :mobileOpen="mobileSidebarOpen"
+      :currentUserRole="currentUserRole"
       @tabSelect="(tab) => { activeTab = tab; mobileSidebarOpen = false; }"
       @logout="handleLogout"
       @close="mobileSidebarOpen = false"
@@ -759,6 +795,7 @@ onBeforeUnmount(() => {
           <span v-else-if="activeTab === 'about'">About me</span>
           <span v-else-if="activeTab === 'home'">Items</span>
           <span v-else-if="activeTab === 'settings'">Settings</span>
+          <span v-else-if="activeTab === 'users'">Users</span>
         </span>
         <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#c94a44] to-[#8b2e2a] flex items-center justify-center font-bold text-white text-xs select-none">
           A
@@ -776,12 +813,14 @@ onBeforeUnmount(() => {
               <span v-else-if="activeTab === 'about'">About me</span>
               <span v-else-if="activeTab === 'home'">Items</span>
               <span v-else-if="activeTab === 'settings'">Settings</span>
+              <span v-else-if="activeTab === 'users'">Users</span>
             </h2>
             <p class="text-sm !text-slate-400 mt-1">
               <span v-if="activeTab === 'dashboard'">Welcome to the administration panel.</span>
               <span v-else-if="activeTab === 'about'">Configure your About me content.</span>
               <span v-else-if="activeTab === 'home'">Configure your Items content.</span>
               <span v-else-if="activeTab === 'settings'">Configure your Settings content.</span>
+              <span v-else-if="activeTab === 'users'">Manage administrative access and roles.</span>
             </p>
           </div>
           <div class="border-b border-slate-900/60 my-3" />
@@ -889,8 +928,21 @@ onBeforeUnmount(() => {
           />
         </div>
 
+        <!-- Management Users -->
+        <div v-else-if="activeTab === 'users'" class="animate-fadeIn">
+          <div v-if="currentUserRole !== 'Super Admin'" class="bg-rose-500/10 border border-rose-500/20 p-6 rounded-2xl text-center max-w-md mx-auto my-12">
+            <h3 class="text-sm font-bold text-rose-400">Access Denied</h3>
+            <p class="text-xs text-rose-300/40 mt-1">You must be a Super Admin to access this section.</p>
+          </div>
+          <AdminUserManager 
+            v-else
+            :currentUserEmail="currentUserEmail"
+            @showToast="showToast"
+          />
+        </div>
+
         <!-- Unified Bottom Save Changes Button -->
-        <div v-if="activeTab !== 'dashboard'" class="mt-4 pt-4 border-t border-white/[0.04] flex justify-end pr-6">
+        <div v-if="activeTab !== 'dashboard' && activeTab !== 'users'" class="mt-4 pt-4 border-t border-white/[0.04] flex justify-end pr-6">
           <button
             @click="saveAllChanges"
             :disabled="saving"
