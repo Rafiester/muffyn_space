@@ -64,10 +64,17 @@ const pageTitle = computed(() => {
 });
 const pageDescription = computed(() => (profile.value as any)?.meta_description || profile.value?.socials?.meta_description || profile.value?.bio || 'Personal links and portfolio.');
 
+const faviconUrl = computed(() => {
+  return profile.value?.avatar || '/favicon.ico';
+});
+
 useHead({
   title: pageTitle,
   meta: [
     { name: 'description', content: pageDescription }
+  ],
+  link: [
+    { rel: 'icon', type: 'image/x-icon', href: faviconUrl }
   ]
 });
 
