@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import LinkEditorItem from '../LinkEditorItem/index.vue';
 
 interface LinkItem {
   id: string;
@@ -139,7 +138,7 @@ const handleSaveClick = async () => {
           dragOverIdx === idx ? 'border-t-2 border-[#af413c]/60 pt-4' : ''
         ]"
       >
-        <LinkEditorItem
+        <AdminLinkEditorItem
           :link="link"
           :idx="idx"
           :is-drag-active="isDragActive"
