@@ -52,7 +52,7 @@ const isCustomIcon = computed(() => {
       rel="noopener noreferrer"
       :style="customGlowStyle"
       :class="[
-        'group relative block w-full p-4 md:p-5 overflow-hidden transition-all duration-300',
+        'group relative block w-full px-6 py-4 md:px-8 md:py-5 overflow-hidden transition-all duration-300',
         theme === 'electric'
           ? 'bg-zinc-900/90 text-white rounded-2xl border-0'
           : 'theme-card',
