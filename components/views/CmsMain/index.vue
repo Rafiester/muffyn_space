@@ -789,7 +789,7 @@ onBeforeUnmount(() => {
 
         <!-- Tab Panels -->
         <!-- Dashboard -->
-        <div v-if="activeTab === 'dashboard'" class="space-y-8 animate-fadeIn max-w-5xl mx-auto w-full px-6 py-4">
+        <div v-if="activeTab === 'dashboard'" class="space-y-8 animate-fadeIn w-full py-4">
           <!-- Welcome SaaS Banner -->
           <div class="bg-gradient-to-r from-white/[0.02] to-white/[0.01] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden group">
             <div class="absolute -right-16 -top-16 w-48 h-48 bg-[#af413c]/10 rounded-full blur-[80px] group-hover:bg-[#af413c]/15 transition-all duration-700" />
