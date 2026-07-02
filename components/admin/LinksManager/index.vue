@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch, nextTick } from 'vue';
 
 interface LinkItem {
   id: string;
@@ -28,6 +28,18 @@ const draggedIdx = ref<number | null>(null);
 const dragOverIdx = ref<number | null>(null);
 const isDragActive = ref<boolean>(false);
 const hasReordered = ref<boolean>(false);
+
+watch(() => props.links.length, (newLength, oldLength) => {
+  if (newLength > oldLength) {
+    nextTick(() => {
+      const items = document.querySelectorAll('.link-editor-item-container');
+      if (items.length > 0) {
+        const lastItem = items[items.length - 1];
+        lastItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }
+});
 
 const handleDragStart = (e: DragEvent, index: number) => {
   if (!isDragActive.value) {
@@ -133,7 +145,7 @@ const handleSaveClick = async () => {
         @drop="(e) => handleDrop(e, idx)"
         @dragend="cleanupDrag"
         :class="[
-          'transition-all duration-200',
+          'transition-all duration-200 link-editor-item-container',
           draggedIdx === idx ? 'opacity-30 scale-[0.98]' : 'opacity-100',
           dragOverIdx === idx ? 'border-t-2 border-[#af413c]/60 pt-4' : ''
         ]"
