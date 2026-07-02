@@ -201,11 +201,26 @@ onMounted(async () => {
   if (hasSupabaseConfig && supabase) {
     const accessToken = getCookie('admin-access-token');
     const refreshToken = getCookie('admin-refresh-token');
-    if (accessToken && refreshToken) {
-      await supabase.auth.setSession({
-        access_token: accessToken,
-        refresh_token: refreshToken
-      });
+    const isLocalBypass = checkLocalBypass(accessToken);
+    if (accessToken && refreshToken && !isLocalBypass) {
+      try {
+        const { error: sessionErr } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken
+        });
+        if (sessionErr) {
+          console.warn("Supabase session restore failed:", sessionErr.message);
+          // If the JWT token signature is invalid, clear cookies and redirect to login
+          if (sessionErr.message.includes("JWT") || sessionErr.message.includes("signature") || sessionErr.message.includes("invalid")) {
+            deleteCookie('admin-access-token');
+            deleteCookie('admin-refresh-token');
+            router.push('/th3w3b4dm1n/login');
+            return;
+          }
+        }
+      } catch (e: any) {
+        console.error("Error setting Supabase session on mount:", e);
+      }
     }
   }
 
