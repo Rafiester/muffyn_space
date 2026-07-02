@@ -350,7 +350,7 @@ onBeforeUnmount(() => {
     <ThemeToggle :currentTheme="theme" :electricAccentColor="electricAccentColor" @theme-change="handleThemeChange" />
 
     <!-- Main Link-in-Bio Container -->
-    <main class="w-full max-w-xl px-4 flex-1 flex flex-col items-center">
+    <main class="w-full max-w-4xl px-4 md:px-8 flex-1 flex flex-col items-center">
       <!-- Dynamic Profile Header -->
       <ProfileHeader v-if="profile" :profile="profile" :theme="theme" :electricAccentColor="electricAccentColor" />
 
