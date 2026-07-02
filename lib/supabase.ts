@@ -25,8 +25,22 @@ export const hasSupabaseConfig = Boolean(
   supabaseUrl &&
   supabaseAnonKey &&
   supabaseUrl !== 'YOUR_SUPABASE_URL' &&
-  supabaseAnonKey !== 'YOUR_SUPABASE_ANON_KEY'
+  supabaseAnonKey !== 'YOUR_SUPABASE_ANON_KEY' &&
+  supabaseUrl !== 'undefined' &&
+  supabaseAnonKey !== 'undefined' &&
+  supabaseUrl !== 'null' &&
+  supabaseAnonKey !== 'null'
 );
+
+if (typeof window !== 'undefined') {
+  console.log("Supabase Config Diagnostics:", {
+    urlPresent: !!supabaseUrl,
+    urlValueStart: supabaseUrl ? supabaseUrl.substring(0, 12) + "..." : "none",
+    keyPresent: !!supabaseAnonKey,
+    keyLength: supabaseAnonKey ? supabaseAnonKey.length : 0,
+    hasConfig: hasSupabaseConfig
+  });
+}
 
 export const supabase: SupabaseClient | null = hasSupabaseConfig
   ? createClient(supabaseUrl, supabaseAnonKey, {
