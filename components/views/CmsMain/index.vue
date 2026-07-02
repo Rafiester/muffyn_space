@@ -118,9 +118,9 @@ const currentUserRole = ref<'Super Admin' | 'Admin'>('Admin');
 const lastLoginTime = ref<string | null>(null);
 const loginHistory = ref<{ role: string; email: string; timestamp: string }[]>([]);
 
-const formatSessionItem = (item: { role: string; timestamp: string }) => {
+const formatSessionTimeOnly = (isoString: string) => {
   try {
-    const date = new Date(item.timestamp);
+    const date = new Date(isoString);
     const hours = String(date.getHours()).padStart(2, '0');
     const minutes = String(date.getMinutes()).padStart(2, '0');
     
@@ -133,9 +133,15 @@ const formatSessionItem = (item: { role: string; timestamp: string }) => {
       }
     } catch (e) {}
 
-    return `${item.role} - Logged on ${hours}.${minutes} ${tz}`;
+    const todayStr = new Date().toDateString();
+    if (date.toDateString() === todayStr) {
+      return `Today at ${hours}.${minutes} ${tz}`;
+    } else {
+      const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      return `${day}, ${hours}.${minutes} ${tz}`;
+    }
   } catch (e) {
-    return `${item.role} - Logged on N/A`;
+    return 'N/A';
   }
 };
 
@@ -893,7 +899,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- Fluent KPI Grid -->
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <!-- Total Cards Indicator Card -->
             <div class="bg-white/[0.02] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden group hover:border-white/10 transition-all duration-300 shadow-xl">
               <div class="absolute -right-8 -bottom-8 w-32 h-32 bg-indigo-500/5 rounded-full blur-3xl group-hover:bg-indigo-500/10 transition-all duration-500" />
@@ -936,33 +942,58 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
+          </div>
 
-            <!-- Last Login Tracking Card -->
-            <div class="bg-white/[0.02] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden group hover:border-white/10 transition-all duration-300 shadow-xl">
-              <div class="absolute -right-8 -bottom-8 w-32 h-32 bg-amber-500/5 rounded-full blur-3xl group-hover:bg-amber-500/10 transition-all duration-500" />
-              <div class="flex items-center justify-between">
-                <div class="space-y-4 w-full">
-                  <span class="text-[10px] font-bold uppercase tracking-widest text-white/30">Last Login Sessions</span>
-                  <div class="space-y-1.5 mt-2 min-h-[48px]">
-                    <div 
-                      v-for="(session, index) in loginHistory.slice(0, 3)" 
-                      :key="index"
-                      class="text-[11px] font-bold text-white/80 flex items-center gap-1.5"
-                    >
-                      <span class="inline-flex w-1.5 h-1.5 rounded-full bg-amber-400/80 shrink-0" />
-                      <span class="truncate">{{ formatSessionItem(session) }}</span>
-                    </div>
-                  </div>
-                  <p class="text-[10px] text-white/40">
-                    Recent administration sessions.
-                  </p>
-                </div>
-                <div class="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-110 transition-transform duration-300">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                  </svg>
-                </div>
+          <!-- Recent Login Sessions Table Card (Scrollable) -->
+          <div class="bg-white/[0.02] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden shadow-xl space-y-4">
+            <div class="absolute -right-16 -bottom-16 w-48 h-48 bg-amber-500/5 rounded-full blur-[80px] pointer-events-none" />
+            <div class="flex items-center justify-between relative z-10">
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-white/30">Recent Login History</h3>
+                <p class="text-[10px] text-white/20 mt-0.5">Scrollable audit log of dashboard sessions.</p>
               </div>
+              <div class="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4.5 h-4.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- Scrollable Table View Container -->
+            <div class="max-h-[220px] overflow-y-auto pr-1 border border-white/[0.04] rounded-2xl bg-black/10 relative z-10 custom-scrollbar">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr class="sticky top-0 bg-[#16151a] border-b border-white/[0.04] text-white/40 font-bold uppercase tracking-wider text-[9px]">
+                    <th class="py-2.5 px-4">User Email</th>
+                    <th class="py-2.5 px-4">Role</th>
+                    <th class="py-2.5 px-4 text-right">Logged On</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-white/[0.02]">
+                  <tr 
+                    v-for="(session, idx) in loginHistory" 
+                    :key="idx" 
+                    class="hover:bg-white/[0.01] transition-all"
+                  >
+                    <td class="py-3 px-4 text-white/70 font-medium">
+                      <span class="truncate max-w-[150px] sm:max-w-xs block">{{ session.email }}</span>
+                    </td>
+                    <td class="py-3 px-4">
+                      <span 
+                        :class="[
+                          'px-2 py-0.5 rounded-md font-bold text-[9px] uppercase tracking-wider',
+                          session.role === 'Super Admin' ? 'bg-[#af413c]/10 text-[#e8736e] border border-[#af413c]/20' : 'bg-slate-500/10 text-slate-400 border border-slate-500/20'
+                        ]"
+                      >
+                        {{ session.role }}
+                      </span>
+                    </td>
+                    <td class="py-3 px-4 text-right text-white/40 font-mono text-[10px]">
+                      {{ formatSessionTimeOnly(session.timestamp) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
