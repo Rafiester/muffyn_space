@@ -115,6 +115,22 @@ const activeLinksCount = computed(() => links.value.filter(l => l.is_active !== 
 
 const currentUserEmail = ref<string | null>(null);
 const currentUserRole = ref<'Super Admin' | 'Admin'>('Admin');
+const lastLoginTime = ref<string | null>(null);
+
+const formatLastLogin = (isoString: string | null) => {
+  if (!isoString) return 'First Session';
+  try {
+    const date = new Date(isoString);
+    return date.toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch (e) {
+    return 'First Session';
+  }
+};
 
 // Universal Delete Modal State
 const deleteTargetIndex = ref<number | null>(null);
@@ -186,6 +202,10 @@ let expiryCheckInterval: any = null;
 
 // Authentication & Initial Load
 onMounted(async () => {
+  if (typeof window !== 'undefined') {
+    lastLoginTime.value = localStorage.getItem('cms-prev-login');
+  }
+
   const accessToken = getCookie('admin-access-token');
   const isAuthed = !!accessToken && !isTokenExpired(accessToken);
   if (!isAuthed) {
@@ -843,7 +863,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- Fluent KPI Grid -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
             <!-- Total Cards Indicator Card -->
             <div class="bg-white/[0.02] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden group hover:border-white/10 transition-all duration-300 shadow-xl">
               <div class="absolute -right-8 -bottom-8 w-32 h-32 bg-indigo-500/5 rounded-full blur-3xl group-hover:bg-indigo-500/10 transition-all duration-500" />
@@ -882,6 +902,27 @@ onBeforeUnmount(() => {
                 <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-110 transition-transform duration-300">
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- Last Login Tracking Card -->
+            <div class="bg-white/[0.02] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden group hover:border-white/10 transition-all duration-300 shadow-xl">
+              <div class="absolute -right-8 -bottom-8 w-32 h-32 bg-amber-500/5 rounded-full blur-3xl group-hover:bg-amber-500/10 transition-all duration-500" />
+              <div class="flex items-center justify-between">
+                <div class="space-y-4">
+                  <span class="text-[10px] font-bold uppercase tracking-widest text-white/30">Last Login</span>
+                  <div class="text-[16px] md:text-[18px] font-extrabold text-white tracking-tight leading-normal min-h-[40px] flex items-center">
+                    {{ formatLastLogin(lastLoginTime) }}
+                  </div>
+                  <p class="text-[10px] text-white/40">
+                    Previous session tracking.
+                  </p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-110 transition-transform duration-300">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                   </svg>
                 </div>
               </div>
