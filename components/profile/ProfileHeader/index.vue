@@ -3,7 +3,11 @@ import { computed, defineAsyncComponent } from 'vue';
 import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
 import { extractSocialCards } from '../../../lib/dataNormalizer';
 import { resolveMasterLogo } from '../../../lib/logoRegistry';
-import { getSafeHref } from '../../../lib/validation';
+import {
+  DEFAULT_PUBLIC_ACCENT,
+  getSafeHref,
+  normalizeHexColor,
+} from '../../../lib/validation';
 import type { MasterLogo, ProfileData, SocialCard, ThemeId } from '../../../types/cms';
 
 const ElectricBorder = defineAsyncComponent(() => import('../../ui/ElectricBorder/index.vue'));
@@ -16,6 +20,11 @@ const props = defineProps<{
 }>();
 
 const isRetro = computed(() => props.theme === 'retro');
+const activeElectricAccent = computed<string | undefined>(() =>
+  props.theme === 'electric'
+    ? normalizeHexColor(props.electricAccentColor, DEFAULT_PUBLIC_ACCENT)
+    : undefined,
+);
 
 const socialEntries = computed<[string, SocialCard][]>(() =>
   extractSocialCards(props.profile.socials),
@@ -32,7 +41,7 @@ const getPlatformAriaLabel = (cardData: SocialCard, cardKey: string) => {
   <div :class="theme === 'electric' ? 'w-full pb-[60px]' : 'w-full'">
     <component
       :is="theme === 'electric' ? ElectricBorder : 'div'"
-      v-bind="theme === 'electric' ? { color: electricAccentColor || '#10b981', borderRadius: 24, chaos: 0.12, style: { borderRadius: '24px' } } : {}"
+      v-bind="theme === 'electric' ? { color: activeElectricAccent, borderRadius: 24, chaos: 0.12, style: { borderRadius: '24px' } } : {}"
       class="w-full"
     >
       <section 

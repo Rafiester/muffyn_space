@@ -13,7 +13,12 @@ import {
   normalizePublicFont,
   PUBLIC_FONT_OPTIONS,
 } from '../../../lib/publicFonts';
-import { isSafeImageSrc, validateImageFile } from '../../../lib/validation';
+import {
+  DEFAULT_PUBLIC_ACCENT,
+  isSafeImageSrc,
+  normalizeHexColor,
+  validateImageFile,
+} from '../../../lib/validation';
 import type { CmsSettings, LinkItem, MasterLogo, SettingsSubTab, SocialsMap, ThemeId } from '../../../types/cms';
 import type { CmsSelectOption } from '../ui/CmsSelect.vue';
 
@@ -98,7 +103,7 @@ const themeOptions: ThemeOption[] = [
     border: '1px solid #E5E7EB',
     titleColor: '#000000',
     bodyColor: '#4B5563',
-    accent: '#4F46E5',
+    accent: DEFAULT_PUBLIC_ACCENT,
   },
   {
     id: 'pitch-dark',
@@ -109,7 +114,7 @@ const themeOptions: ThemeOption[] = [
     border: '1px solid #262626',
     titleColor: '#FFFFFF',
     bodyColor: '#9CA3AF',
-    accent: '#6366F1',
+    accent: DEFAULT_PUBLIC_ACCENT,
   },
   {
     id: 'retro',
@@ -153,10 +158,10 @@ const themeOptions: ThemeOption[] = [
     tag: 'Custom accent',
     bg: '#030712',
     card: '#090D16',
-    border: '1.5px solid #6366F1',
+    border: `1.5px solid ${DEFAULT_PUBLIC_ACCENT}`,
     titleColor: '#FFFFFF',
     bodyColor: '#9CA3AF',
-    accent: '#10B981',
+    accent: DEFAULT_PUBLIC_ACCENT,
   },
 ];
 
@@ -179,6 +184,7 @@ const pickerStyle = shallowRef<PopoverPositionStyle>({
 });
 
 const presetColors = [
+  '#63b7b7',
   '#10b981',
   '#6366f1',
   '#f43f5e',
@@ -190,8 +196,20 @@ const presetColors = [
   '#3b82f6',
   '#14b8a6',
   '#ef4444',
-  '#84cc16',
 ];
+
+const effectiveElectricAccent = computed(() =>
+  normalizeHexColor(settings.electricAccentColor, DEFAULT_PUBLIC_ACCENT),
+);
+
+watch(
+  () => settings.active_theme,
+  (nextTheme) => {
+    if (nextTheme !== 'electric') {
+      closePicker();
+    }
+  },
+);
 
 const selectedFontId = computed(() => normalizePublicFont(settings.fontFamily));
 
@@ -618,7 +636,7 @@ onUnmounted(() => {
                 <span
                   class="w-2.5 h-2.5 rounded-full shrink-0"
                   :style="{
-                    backgroundColor: item.id === 'electric' ? (settings.electricAccentColor || item.accent) : item.accent,
+                    backgroundColor: item.id === 'electric' ? effectiveElectricAccent : item.accent,
                     borderRadius: item.square ? '0px' : '9999px'
                   }"
                 />
@@ -630,7 +648,7 @@ onUnmounted(() => {
                   :style="{
                     background: item.card,
                     border: item.id === 'electric'
-                      ? `1.5px solid ${settings.electricAccentColor || '#6366f1'}`
+                      ? `1.5px solid ${effectiveElectricAccent}`
                       : item.border,
                     borderRadius: item.square ? '0px' : '5px'
                   }"
@@ -642,7 +660,7 @@ onUnmounted(() => {
                   :style="{
                     background: item.card,
                     border: item.id === 'electric'
-                      ? `1px solid ${settings.electricAccentColor || '#6366f1'}`
+                      ? `1px solid ${effectiveElectricAccent}`
                       : item.border,
                     borderRadius: item.square ? '0px' : '5px'
                   }"
@@ -688,7 +706,7 @@ onUnmounted(() => {
                     ref="swatchTrigger"
                     type="button"
                     class="w-10 h-10 max-sm:w-11 max-sm:h-11 rounded-[var(--cms-radius-control)] border border-[var(--cms-border-default)] shrink-0 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cms-focus)]"
-                    :style="{ backgroundColor: isValidHexColor && settings.electricAccentColor ? settings.electricAccentColor : '#6366f1' }"
+                    :style="{ backgroundColor: effectiveElectricAccent }"
                     aria-label="Open accent color presets"
                     :aria-expanded="showPicker"
                     :aria-describedby="tooltipId"
@@ -706,7 +724,7 @@ onUnmounted(() => {
                   autocomplete="off"
                   :value="settings.electricAccentColor || ''"
                   :class="['cms-input pr-12 font-mono', !isValidHexColor ? 'cms-input-error' : '']"
-                  placeholder="#6366f1"
+                  placeholder="#63B7B7"
                   @input="(e) => emit('change', 'electricAccentColor', (e.target as HTMLInputElement).value)"
                 />
                 <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-medium text-[var(--cms-text-subtle)] font-mono pointer-events-none">
@@ -716,7 +734,7 @@ onUnmounted(() => {
             </div>
 
             <p v-if="!isValidHexColor" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)] mt-1.5">
-              Enter a valid 3- or 6-digit HEX color (for example <code class="font-mono text-[12px]">#6366f1</code>).
+              Enter a valid 3- or 6-digit HEX color (for example <code class="font-mono text-[12px]">#63B7B7</code>).
             </p>
           </div>
 
@@ -742,13 +760,13 @@ onUnmounted(() => {
                       class="w-7 h-7 rounded-[var(--cms-radius-control)] border transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cms-focus)] flex items-center justify-center"
                       :style="{
                         backgroundColor: color,
-                        borderColor: (settings.electricAccentColor || '#6366f1').toLowerCase() === color ? 'var(--cms-text-primary)' : 'rgba(128,128,128,0.28)'
+                        borderColor: effectiveElectricAccent.toLowerCase() === color ? 'var(--cms-text-primary)' : 'rgba(128,128,128,0.28)'
                       }"
                       :aria-label="`Select color ${color}`"
                       @click="emit('change', 'electricAccentColor', color)"
                     >
                       <span
-                        v-if="(settings.electricAccentColor || '#6366f1').toLowerCase() === color"
+                        v-if="effectiveElectricAccent.toLowerCase() === color"
                         class="w-2 h-2 rounded-full bg-white shadow"
                       />
                     </button>

@@ -3,6 +3,9 @@
 @tailwind utilities;
 
 :root {
+  /* Primary public accent fallback */
+  --public-accent-default: #63b7b7;
+
   /* Default: Clean Light */
   --bg-app: #ffffff;
   --bg-card: #ffffff;
@@ -17,6 +20,9 @@
   --card-hover-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
   --card-hover-border: 1px solid #000000;
   --accent-glow: transparent;
+  --accent-bg: rgba(99, 183, 183, 0.14);
+  --accent-text: #286969;
+  --accent-gradient: linear-gradient(135deg, #63b7b7, #3b8a8a);
 }
 
 /* Pitch Dark */
@@ -34,6 +40,9 @@
   --card-hover-shadow: 0 0 12px rgba(255, 255, 255, 0.15);
   --card-hover-border: 1px solid #ffffff;
   --accent-glow: transparent;
+  --accent-bg: rgba(99, 183, 183, 0.16);
+  --accent-text: #8cd4d4;
+  --accent-gradient: linear-gradient(135deg, #63b7b7, #8cd4d4);
 }
 
 /* 90s Retro */
@@ -72,6 +81,9 @@
   --card-hover-shadow: 0 12px 40px 0 rgba(99, 102, 241, 0.25);
   --card-hover-border: 1px solid rgba(255, 255, 255, 0.25);
   --accent-glow: rgba(99, 102, 241, 0.1);
+  --accent-bg: rgba(99, 102, 241, 0.18);
+  --accent-text: #e0e7ff;
+  --accent-gradient: linear-gradient(135deg, rgba(99, 102, 241, 0.8), rgba(236, 72, 153, 0.8));
 }
 
 
@@ -90,23 +102,30 @@
   --card-hover-shadow: 0 0 10px rgba(42, 161, 152, 0.25);
   --card-hover-border: 1px solid #2aa198;
   --accent-glow: rgba(42, 161, 152, 0.1);
+  --accent-bg: rgba(42, 161, 152, 0.16);
+  --accent-text: #2aa198;
+  --accent-gradient: linear-gradient(135deg, #2aa198, #268bd2);
 }
 
-/* Electric Theme */
+/* Electric Theme — custom accent strictly scoped to [data-theme="electric"] */
 [data-theme="electric"] {
+  --electric-accent: var(--electric-custom-accent, var(--public-accent-default, #63b7b7));
   --bg-app: #030712;
   --bg-card: #090d16;
   --text-title: #ffffff;
   --text-body: #9ca3af;
   --border-card: 1px solid #1f2937;
-  --shadow-card: 0 0 10px rgba(16, 185, 129, 0.05);
+  --shadow-card: 0 0 10px color-mix(in srgb, var(--electric-accent) 8%, transparent);
   --border-radius-card: 16px;
   --font-family-title: 'Outfit', sans-serif;
   --font-family-body: 'Outfit', sans-serif;
   --card-hover-transform: translateY(-2px);
-  --card-hover-shadow: 0 0 20px rgba(16, 185, 129, 0.15);
-  --card-hover-border: 1px solid #10b981;
-  --accent-glow: rgba(16, 185, 129, 0.1);
+  --card-hover-shadow: 0 0 20px color-mix(in srgb, var(--electric-accent) 20%, transparent);
+  --card-hover-border: 1px solid var(--electric-accent);
+  --accent-glow: color-mix(in srgb, var(--electric-accent) 12%, transparent);
+  --accent-bg: color-mix(in srgb, var(--electric-accent) 16%, transparent);
+  --accent-text: var(--electric-accent);
+  --accent-gradient: linear-gradient(135deg, var(--electric-accent), color-mix(in srgb, var(--electric-accent) 60%, #ffffff));
 }
 
 body {

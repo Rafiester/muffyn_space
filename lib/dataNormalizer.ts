@@ -2,6 +2,10 @@ import profileData from '../data/mockData.json';
 import { getSocialCardEntries, SOCIAL_CARD_KEYS } from './logoRegistry';
 import { normalizePublicFont } from './publicFonts';
 import {
+  DEFAULT_PUBLIC_ACCENT,
+  normalizeHexColor,
+} from './validation';
+import {
   ALLOWED_THEMES,
   type LinkItem,
   type ProfileData,
@@ -78,7 +82,10 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
       fontFamily: normalizePublicFont(typedMockData.profile?.fontFamily),
       meta_title: '',
       meta_description: '',
-      electricAccentColor: typedMockData.settings?.electricAccentColor || '#6366f1',
+      electricAccentColor: normalizeHexColor(
+        typedMockData.settings?.electricAccentColor,
+        DEFAULT_PUBLIC_ACCENT,
+      ),
       faviconUrl: '',
       socials: migrateSocials(typedMockData.profile.socials),
     };
@@ -109,12 +116,16 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
         ? rawSocials.favicon_url
         : '';
 
+  const defaultElectricAccent = normalizeHexColor(
+    typedMockData.settings?.electricAccentColor,
+    DEFAULT_PUBLIC_ACCENT,
+  );
   const electricAccent =
-    typeof raw.electricAccentColor === 'string' && raw.electricAccentColor
-      ? raw.electricAccentColor
-      : typeof raw.electric_accent_color === 'string' && raw.electric_accent_color
-        ? raw.electric_accent_color
-        : typedMockData.settings?.electricAccentColor || '#6366f1';
+    typeof raw.electricAccentColor === 'string' && raw.electricAccentColor.trim()
+      ? normalizeHexColor(raw.electricAccentColor, defaultElectricAccent)
+      : typeof raw.electric_accent_color === 'string' && raw.electric_accent_color.trim()
+        ? normalizeHexColor(raw.electric_accent_color, defaultElectricAccent)
+        : defaultElectricAccent;
 
   const fontFamily = normalizePublicFont(
     raw.fontFamily ?? raw.font_family ?? rawSocials?.font_family

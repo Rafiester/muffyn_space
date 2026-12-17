@@ -13,7 +13,7 @@
 | `retro` | `90s Retro` | `[data-theme="retro"]` | `'Space Mono', monospace` | `#fde047` bg + `.retro-grid`, `#ffffff` card (`bg-cyan-200` when featured), `3px #000`, `0px` radius, `6px` hard shadow | Extensive component-level `isRetro` overrides in `ProfileHeader`, `LinkCard`, `ProfileFooter`, `ThemeToggle` |
 | `fluent` | `Fluent Glass` / `Fluent Design (Glassmorphism)` | `[data-theme="fluent"]` | `'Outfit', sans-serif` | `#0d061f` + dual radial glow, `rgba(255,255,255,0.05)` + `blur(16px)`, `16px` radius | Scale `1.02` hover |
 | `solarized` | `Solarized Dark` | `[data-theme="solarized"]` | `'Space Mono', monospace` | `#002b36` bg, `#073642` card, `1px #586e75`, `6px` radius | `#2aa198` cyan-teal hover border |
-| `electric` | `Electric Border` | `[data-theme="electric"]` | `'Outfit', sans-serif` | `#030712` bg, `bg-zinc-900/90` card, `16px` radius | Wraps `ProfileHeader` & `LinkCard` in `<ElectricBorder />` canvas; uses `electricAccentColor` |
+| `electric` | `Electric Border` | `[data-theme="electric"]` | `'Outfit', sans-serif` | `#030712` bg, `bg-zinc-900/90` card, `16px` radius | Wraps `ProfileHeader` & `LinkCard` in `<ElectricBorder />` canvas; consumes isolated `--electric-custom-accent` (`#63B7B7` fallback) |
 
 ---
 
@@ -75,3 +75,17 @@ Evaluating future owner customization options against the current theme architec
 | **Button & Border Styles / Presets** | Low (`retro` & `electric` branch via template `v-if`/ternaries) | Move from scattered `isRetro` / `theme === 'electric'` conditionals to data-driven theme preset config objects (e.g., `borderStyle`, `radius`, `shadow`, `cardVariant`). |
 | **Layout Variants & Per-Link Appearance** | Minimal (`links.accent_color` exists in `supabase_setup.sql` unused; `featured` boolean exists) | Expose `layoutVariant` on profile settings and optional per-link `accent_color` / style overrides once base token contract is unified. |
 | **Custom Animations** | Minimal | Abstract animation wrappers (`none`, `subtle`, `electric`) with global reduced-motion compliance. |
+
+---
+
+## 6. Electric Theme Accent Isolation & Primary Accent Fallback (Phase 1.9)
+
+- **Primary Public Accent Fallback**: `--public-accent-default: #63b7b7;` in `assets/css/globals.css` (`DEFAULT_PUBLIC_ACCENT = '#63B7B7'` in `lib/validation.ts`).
+- **Strict Electric Scoping**:
+  - `[data-theme="electric"]` defines `--electric-accent: var(--electric-custom-accent, var(--public-accent-default, #63b7b7));` and derives Electric card shadow, hover border, glow, `--accent-bg`, `--accent-text`, and `--accent-gradient` exclusively within `[data-theme="electric"]`.
+  - `FrontendMain/index.vue` sets `--electric-custom-accent` on `<html>` (both SSR `useHead` and client `syncDocumentFontAndTheme`) and passes `electricAccentColor` to `ProfileHeader`, `LinkCard`, and `ThemeToggle` **only** when `theme === 'electric'`. When switching to any non-Electric theme or unmounting, `--electric-custom-accent` is removed from `document.documentElement.style`.
+  - `LinkCard/index.vue` and `ProfileHeader/index.vue` isolate Electric accent overrides to `theme === 'electric'`, while `clean-light` and `pitch-dark` use `#63B7B7` (with high-contrast teal text variants `#286969` / `#8cd4d4`), `fluent` preserves its indigo/pink glassmorphism, `solarized` preserves `#2aa198`, and `retro` preserves its brutalist black/yellow/cyan palette.
+- **Default & Existing Data Preservation**:
+  - Missing or invalid `electricAccentColor` values normalize safely to `#63B7B7` via `normalizeHexColor()` (`lib/validation.ts`, `lib/dataNormalizer.ts`).
+  - Existing valid HEX values already persisted in user data (including legacy `#6366f1`) are preserved without silent overwriting.
+  - In CMS `Settings -> Appearance`, the Electric border accent configurator is shown only when `active_theme === 'electric'`, closes any open preset popover when switching away, and preserves the stored `electricAccentColor` across theme changes.

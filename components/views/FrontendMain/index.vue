@@ -18,7 +18,11 @@ import {
   getThemeDefaultFontStylesheet,
   normalizePublicFont,
 } from '../../../lib/publicFonts';
-import { isSafeImageSrc } from '../../../lib/validation';
+import {
+  DEFAULT_PUBLIC_ACCENT,
+  isSafeImageSrc,
+  normalizeHexColor,
+} from '../../../lib/validation';
 import {
   ALLOWED_THEMES,
   type LinkItem,
@@ -48,7 +52,12 @@ const activePayload = computed<PublicSpacePayload | null>(() =>
 const profile = computed<ProfileData | null>(() => activePayload.value?.profile ?? null);
 const links = computed<LinkItem[]>(() => activePayload.value?.links ?? []);
 const customLogos = computed<MasterLogo[]>(() => activePayload.value?.customLogos ?? []);
-const electricAccentColor = computed<string>(() => profile.value?.electricAccentColor || '#6366f1');
+const electricAccentColor = computed<string>(() =>
+  normalizeHexColor(profile.value?.electricAccentColor, DEFAULT_PUBLIC_ACCENT),
+);
+const activeElectricAccent = computed<string | undefined>(() =>
+  theme.value === 'electric' ? electricAccentColor.value : undefined,
+);
 
 const unavailable = computed(() => !mode.isLocalMode && (Boolean(asyncError.value) || !profile.value));
 const errorMessage = computed(() => {
@@ -106,13 +115,18 @@ useHead(() => {
     });
   }
 
+  const styleDeclarations: string[] = [];
+  if (activeFontId.value !== 'default' && activeFontCss.value) {
+    styleDeclarations.push(`--public-font-family: ${activeFontCss.value};`);
+  }
+  if (theme.value === 'electric') {
+    styleDeclarations.push(`--electric-custom-accent: ${electricAccentColor.value};`);
+  }
+
   const htmlAttrs: Record<string, string | undefined> = {
     'data-theme': theme.value,
     'data-custom-font': activeFontId.value !== 'default' ? activeFontId.value : undefined,
-    style:
-      activeFontId.value !== 'default' && activeFontCss.value
-        ? `--public-font-family: ${activeFontCss.value};`
-        : undefined,
+    style: styleDeclarations.length > 0 ? styleDeclarations.join(' ') : undefined,
   };
 
   return {
@@ -127,6 +141,13 @@ useHead(() => {
 const syncDocumentFontAndTheme = () => {
   if (typeof document === 'undefined') return;
   document.documentElement.setAttribute('data-theme', theme.value);
+
+  if (theme.value === 'electric') {
+    document.documentElement.style.setProperty('--electric-custom-accent', electricAccentColor.value);
+  } else {
+    document.documentElement.style.removeProperty('--electric-custom-accent');
+  }
+
   if (activeFontId.value !== 'default' && activeFontCss.value) {
     ensurePublicFontLoaded(activeFontId.value);
     document.documentElement.setAttribute('data-custom-font', activeFontId.value);
@@ -160,7 +181,7 @@ const handleStorageChange = (e: StorageEvent) => {
   }
 };
 
-watch([theme, activeFontId], () => {
+watch([theme, activeFontId, electricAccentColor], () => {
   syncDocumentFontAndTheme();
 });
 
@@ -185,6 +206,7 @@ onBeforeUnmount(() => {
   if (typeof document !== 'undefined') {
     document.documentElement.removeAttribute('data-custom-font');
     document.documentElement.style.removeProperty('--public-font-family');
+    document.documentElement.style.removeProperty('--electric-custom-accent');
   }
 });
 </script>
@@ -201,7 +223,7 @@ onBeforeUnmount(() => {
     :class="['public-space min-h-screen w-full relative flex flex-col items-center justify-between pb-12 pt-6 transition-all duration-300', isRetro ? 'retro-grid' : '']"
   >
     <!-- Floating Theme Switcher (bottom-right FAB) -->
-    <ThemeToggle :currentTheme="theme" :electricAccentColor="electricAccentColor" @theme-change="handleThemeChange" />
+    <ThemeToggle :currentTheme="theme" :electricAccentColor="activeElectricAccent" @theme-change="handleThemeChange" />
 
     <!-- Main Link-in-Bio Container -->
     <main class="w-full max-w-4xl px-4 md:px-8 flex-1 flex flex-col items-center">
@@ -210,7 +232,7 @@ onBeforeUnmount(() => {
         v-if="profile"
         :profile="profile"
         :theme="theme"
-        :electricAccentColor="electricAccentColor"
+        :electricAccentColor="activeElectricAccent"
         :customLogos="customLogos"
       />
 
@@ -221,7 +243,7 @@ onBeforeUnmount(() => {
           :key="link.id"
           :link="link"
           :theme="theme"
-          :electricAccentColor="electricAccentColor"
+          :electricAccentColor="activeElectricAccent"
           :customLogos="customLogos"
         />
       </section>

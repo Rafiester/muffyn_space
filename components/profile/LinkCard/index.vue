@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue';
+import { computed, defineAsyncComponent, type CSSProperties } from 'vue';
 import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
 import { NO_LINK_ICON, resolveMasterLogo } from '../../../lib/logoRegistry';
-import { getSafeHref, isSafeImageSrc } from '../../../lib/validation';
+import {
+  DEFAULT_PUBLIC_ACCENT,
+  getSafeHref,
+  isSafeImageSrc,
+  normalizeHexColor,
+} from '../../../lib/validation';
 import type { LinkItem, MasterLogo, ThemeId } from '../../../types/cms';
 
 const ElectricBorder = defineAsyncComponent(() => import('../../ui/ElectricBorder/index.vue'));
@@ -17,7 +22,76 @@ const props = defineProps<{
 const isRetro = computed(() => props.theme === 'retro');
 const isDark = computed(() => ['pitch-dark', 'solarized', 'fluent', 'electric'].includes(props.theme));
 
-const activeAccentColor = computed(() => props.theme === 'electric' ? props.electricAccentColor : undefined);
+const activeAccentColor = computed(() =>
+  props.theme === 'electric'
+    ? normalizeHexColor(props.electricAccentColor, DEFAULT_PUBLIC_ACCENT)
+    : undefined,
+);
+
+const featuredBarStyle = computed<CSSProperties>(() => {
+  if (props.theme === 'electric' && activeAccentColor.value) {
+    return { backgroundColor: activeAccentColor.value };
+  }
+  if (props.theme === 'clean-light' || props.theme === 'pitch-dark') {
+    return { backgroundColor: DEFAULT_PUBLIC_ACCENT };
+  }
+  if (props.theme === 'solarized') {
+    return { backgroundColor: '#2aa198' };
+  }
+  return {};
+});
+
+const featuredBadgeStyle = computed<CSSProperties>(() => {
+  if (props.theme === 'electric' && activeAccentColor.value) {
+    return {
+      backgroundColor: `${activeAccentColor.value}1a`,
+      color: activeAccentColor.value,
+      borderColor: `${activeAccentColor.value}33`,
+    };
+  }
+  if (props.theme === 'clean-light') {
+    return {
+      backgroundColor: 'rgba(99, 183, 183, 0.14)',
+      color: '#286969',
+      borderColor: 'rgba(99, 183, 183, 0.35)',
+    };
+  }
+  if (props.theme === 'pitch-dark') {
+    return {
+      backgroundColor: 'rgba(99, 183, 183, 0.16)',
+      color: '#8cd4d4',
+      borderColor: 'rgba(99, 183, 183, 0.35)',
+    };
+  }
+  if (props.theme === 'solarized') {
+    return {
+      backgroundColor: 'rgba(42, 161, 152, 0.16)',
+      color: '#2aa198',
+      borderColor: 'rgba(42, 161, 152, 0.35)',
+    };
+  }
+  return {};
+});
+
+const featuredRingStyle = computed<CSSProperties>(() => {
+  if (!props.link.featured || props.theme === 'retro') return {};
+  if (props.theme === 'electric' && activeAccentColor.value) {
+    return {
+      boxShadow: `0 0 0 2px ${activeAccentColor.value}33`,
+    };
+  }
+  if (props.theme === 'clean-light' || props.theme === 'pitch-dark') {
+    return {
+      boxShadow: '0 0 0 2px rgba(99, 183, 183, 0.22)',
+    };
+  }
+  return {};
+});
+
+const cardInlineStyle = computed(() => ({
+  ...customGlowStyle.value,
+  ...featuredRingStyle.value,
+}));
 
 const customGlowStyle = computed(() => {
   if (activeAccentColor.value) {
@@ -42,14 +116,14 @@ const isCustomImage = computed(() => {
   <div :class="theme === 'electric' ? 'w-full py-[60px]' : 'w-full'">
     <component
       :is="theme === 'electric' ? ElectricBorder : 'div'"
-      v-bind="theme === 'electric' ? { color: activeAccentColor || '#10b981', borderRadius: 16, chaos: 0.12, style: { borderRadius: '16px' } } : {}"
+      v-bind="theme === 'electric' ? { color: activeAccentColor, borderRadius: 16, chaos: 0.12, style: { borderRadius: '16px' } } : {}"
       class="w-full"
     >
     <a
       :href="getSafeHref(link.url)"
       target="_blank"
       rel="noopener noreferrer"
-      :style="customGlowStyle"
+      :style="cardInlineStyle"
       :class="[
         'group relative block w-full px-6 py-4 md:px-8 md:py-5 overflow-hidden transition-all duration-300',
         theme === 'electric'
@@ -59,8 +133,7 @@ const isCustomImage = computed(() => {
           ? 'bg-white text-black border-[3px] border-black shadow-[5px_5px_0px_0px_rgba(0,0,0,1)] rounded-none hover:bg-yellow-50' 
           : 'hover:scale-[1.01]',
         link.featured && isRetro ? 'bg-cyan-200 border-[3.5px]' : '',
-        link.featured && !isRetro && theme !== 'electric' ? 'ring-2 ring-indigo-500/20' : '',
-        link.featured && theme === 'electric' ? 'ring-2 ring-emerald-500/20' : ''
+        link.featured && theme === 'fluent' ? 'ring-2 ring-indigo-500/20' : ''
       ]"
     >
       <!-- Featured Accent Indicator -->
@@ -68,9 +141,9 @@ const isCustomImage = computed(() => {
         v-if="link.featured"
         :class="[
           'absolute top-0 left-0 w-2 h-full',
-          isRetro ? 'bg-black' : theme === 'electric' ? '' : 'bg-indigo-600'
+          isRetro ? 'bg-black' : theme === 'fluent' ? 'bg-indigo-600' : ''
         ]"
-        :style="theme === 'electric' ? { backgroundColor: activeAccentColor || '#10b981' } : {}"
+        :style="featuredBarStyle"
       />
 
       <div class="flex items-center gap-4 relative z-10">
@@ -116,15 +189,11 @@ const isCustomImage = computed(() => {
                 'text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full select-none border',
                 isRetro 
                   ? 'bg-black text-white rounded-none border-black font-black' 
-                  : theme === 'electric'
-                    ? ''
-                    : 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20'
+                  : theme === 'fluent'
+                    ? 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20'
+                    : ''
               ]"
-              :style="theme === 'electric' ? {
-                backgroundColor: `${activeAccentColor || '#10b981'}1a`,
-                color: activeAccentColor || '#10b981',
-                borderColor: `${activeAccentColor || '#10b981'}33`
-              } : {}"
+              :style="featuredBadgeStyle"
             >
               Featured
             </span>

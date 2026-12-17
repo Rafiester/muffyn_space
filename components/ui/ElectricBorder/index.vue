@@ -11,14 +11,14 @@ interface ElectricBorderProps {
 }
 
 const props = withDefaults(defineProps<ElectricBorderProps>(), {
-  color: '#28FF85',
+  color: '#63B7B7',
   speed: 1,
   chaos: 0.12,
   borderRadius: 24,
 });
 
 function hexToRgba(hex: string, alpha: number = 1): string {
-  if (!hex) return `rgba(40, 255, 133, ${alpha})`;
+  if (!hex) return `rgba(99, 183, 183, ${alpha})`;
   let h = hex.trim().replace('#', '');
   if (h.length === 3) {
     h = h
@@ -27,7 +27,7 @@ function hexToRgba(hex: string, alpha: number = 1): string {
       .join('');
   }
   if (!/^[0-9a-fA-F]{6}$/.test(h)) {
-    return `rgba(40, 255, 133, ${alpha})`;
+    return `rgba(99, 183, 183, ${alpha})`;
   }
   const int = parseInt(h, 16);
   const r = (int >> 16) & 255;

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
+import { DEFAULT_PUBLIC_ACCENT, normalizeHexColor } from '../../../lib/validation';
 import type { ThemeId } from '../../../types/cms';
 
 const props = defineProps<{
@@ -23,8 +24,8 @@ const selectTheme = (t: ThemeId) => {
 };
 
 const computedStyles = computed(() => {
-  const accent = props.electricAccentColor || '#10b981';
   if (props.currentTheme !== 'electric') return {};
+  const accent = normalizeHexColor(props.electricAccentColor, DEFAULT_PUBLIC_ACCENT);
   return {
     '--accent-color': accent,
     '--accent-color-hover': `${accent}1a`,
@@ -207,24 +208,24 @@ export default {
 
 <style scoped>
 .theme-electric-panel {
-  border-color: var(--accent-color, #10b981) !important;
-  box-shadow: 0 0 15px var(--accent-color-glow, rgba(16, 185, 129, 0.15)) !important;
+  border-color: var(--accent-color, #63B7B7) !important;
+  box-shadow: 0 0 15px var(--accent-color-glow, rgba(99, 183, 183, 0.15)) !important;
 }
 .theme-electric-btn-active {
-  background-color: var(--accent-color-active, rgba(16, 185, 129, 0.2)) !important;
-  color: var(--accent-color, #10b981) !important;
-  border-color: var(--accent-color-glow, rgba(16, 185, 129, 0.3)) !important;
+  background-color: var(--accent-color-active, rgba(99, 183, 183, 0.2)) !important;
+  color: var(--accent-color, #63B7B7) !important;
+  border-color: var(--accent-color-glow, rgba(99, 183, 183, 0.3)) !important;
 }
 .theme-electric-btn-hover:hover {
-  background-color: var(--accent-color-hover, rgba(16, 185, 129, 0.1)) !important;
-  color: var(--accent-color, #10b981) !important;
+  background-color: var(--accent-color-hover, rgba(99, 183, 183, 0.1)) !important;
+  color: var(--accent-color, #63B7B7) !important;
 }
 .theme-electric-trigger {
-  border-color: var(--accent-color, #10b981) !important;
-  color: var(--accent-color, #10b981) !important;
-  box-shadow: 0 0 15px var(--accent-color-glow, rgba(16, 185, 129, 0.25)) !important;
+  border-color: var(--accent-color, #63B7B7) !important;
+  color: var(--accent-color, #63B7B7) !important;
+  box-shadow: 0 0 15px var(--accent-color-glow, rgba(99, 183, 183, 0.25)) !important;
 }
 .theme-electric-trigger:hover {
-  box-shadow: 0 0 25px var(--accent-color, #10b981) !important;
+  box-shadow: 0 0 25px var(--accent-color, #63B7B7) !important;
 }
 </style>

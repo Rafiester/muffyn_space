@@ -1,3 +1,26 @@
+export const DEFAULT_PUBLIC_ACCENT = '#63B7B7' as const;
+
+/**
+ * Validates a 3- or 6-digit HEX color and normalizes 3-digit shorthand to 6-digit HEX.
+ * Falls back safely to DEFAULT_PUBLIC_ACCENT (#63B7B7) when missing or invalid.
+ */
+export function normalizeHexColor(
+  raw: unknown,
+  fallback: string = DEFAULT_PUBLIC_ACCENT,
+): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  const match3 = /^#([0-9a-fA-F]{3})$/.exec(trimmed);
+  if (match3) {
+    const [r, g, b] = match3[1].split('');
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  if (/^#([0-9a-fA-F]{6})$/.test(trimmed)) {
+    return trimmed;
+  }
+  return fallback;
+}
+
 const ALLOWED_URL_PROTOCOLS = new Set(['https:', 'http:', 'mailto:', 'tel:']);
 const SAFE_IMAGE_MIME_TYPES = new Set([
   'image/png',
