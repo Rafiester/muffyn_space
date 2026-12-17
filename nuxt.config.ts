@@ -1,4 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+const isrBypassToken = (process.env.NUXT_ISR_BYPASS_TOKEN || '').trim();
+
 export default defineNuxtConfig({
   devtools: { enabled: false },
   css: ['~/assets/css/globals.css'],
@@ -9,6 +11,8 @@ export default defineNuxtConfig({
     },
   },
   runtimeConfig: {
+    // Server-only secret for authenticated on-demand Vercel ISR revalidation (optional; >=32 chars)
+    isrBypassToken,
     public: {
       supabaseUrl:
         process.env.NUXT_PUBLIC_SUPABASE_URL ||
@@ -26,10 +30,44 @@ export default defineNuxtConfig({
         'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
       ownerUserId: process.env.NUXT_PUBLIC_OWNER_USER_ID || '',
       devUseSupabase: process.env.NUXT_PUBLIC_DEV_USE_SUPABASE || '',
+      supabaseStorageBucket: process.env.NUXT_PUBLIC_SUPABASE_STORAGE_BUCKET || '',
     },
   },
+  nitro: isrBypassToken.length >= 32
+    ? {
+        vercel: {
+          config: {
+            bypassToken: isrBypassToken,
+          },
+        },
+      }
+    : undefined,
   routeRules: {
-    '/th3w3b4dm1n/**': { ssr: false },
+    '/': {
+      isr: {
+        expiration: 60,
+        allowQuery: [],
+      },
+    },
+    '/fonts/**': {
+      headers: {
+        'Cache-Control': 'public, max-age=31536000, immutable',
+      },
+    },
+    '/th3w3b4dm1n': {
+      ssr: false,
+      headers: {
+        'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+    },
+    '/th3w3b4dm1n/**': {
+      ssr: false,
+      headers: {
+        'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+    },
   },
   experimental: {
     appManifest: false,

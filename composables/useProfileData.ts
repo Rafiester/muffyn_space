@@ -16,10 +16,16 @@ import {
 } from '../lib/logoRegistry';
 import { normalizePublicFont } from '../lib/publicFonts';
 import { getSupabaseClient } from '../lib/supabase';
+import { uploadDataUriToStorageIfConfigured } from '../lib/supabaseMedia';
 import { validateExternalUrl, validateLinkFields } from '../lib/validation';
 import type { LinkItem, MasterLogo, ProfileData } from '../types/cms';
 import { useAppMode } from './useAppMode';
 import { useMasterLogos } from './useMasterLogos';
+
+const CMS_PROFILE_COLUMNS =
+  'id,display_name,title,bio,avatar_url,active_theme,electric_accent_color,socials';
+const CMS_LINK_COLUMNS =
+  'id,title,description,url,icon_name,featured,is_active,sort_order';
 
 interface DbLinkRow {
   id: string;
@@ -30,6 +36,12 @@ interface DbLinkRow {
   is_active?: boolean | null;
   featured?: boolean | null;
   sort_order?: number | null;
+}
+
+export interface CmsPersistedSnapshot {
+  profile: ProfileData;
+  links: LinkItem[];
+  customLogos: MasterLogo[];
 }
 
 export interface LoadDataResult {
@@ -43,9 +55,28 @@ export interface LoadDataResult {
 
 export interface SaveDataResult {
   ok: boolean;
+  profile?: ProfileData;
   links?: LinkItem[];
   customLogos?: MasterLogo[];
+  skipped?: boolean;
+  revalidated?: boolean;
   error?: string;
+}
+
+let inFlightCmsLoad: Promise<LoadDataResult> | null = null;
+
+function buildDbSocialsPayload(
+  profile: ProfileData,
+  sanitizedLogos: MasterLogo[],
+) {
+  return {
+    ...migrateSocials(profile.socials),
+    meta_title: profile.meta_title || null,
+    meta_description: profile.meta_description || null,
+    favicon_url: profile.faviconUrl || null,
+    font_family: normalizePublicFont(profile.fontFamily),
+    custom_logos: sanitizedLogos,
+  };
 }
 
 export function useProfileData() {
@@ -56,6 +87,13 @@ export function useProfileData() {
     mode.supabasePublishableKey,
     mode.isSupabaseActive,
   );
+
+  const cmsCache = useState<LoadDataResult | null>('muffyn-cms-data-cache', () => null);
+
+  const clearCmsCache = () => {
+    cmsCache.value = null;
+    inFlightCmsLoad = null;
+  };
 
   const normalizeLoadedBundle = (
     rawProfile: Record<string, unknown> | null,
@@ -108,81 +146,7 @@ export function useProfileData() {
     };
   };
 
-  const loadPublicData = async (): Promise<LoadDataResult> => {
-    if (mode.isLocalMode) {
-      return loadLocal({ activeOnly: true });
-    }
-
-    if (!mode.isSupabaseActive || !supabase) {
-      return {
-        profile: normalizeProfile(null),
-        links: [],
-        customLogos: [],
-        profileId: null,
-        source: 'unavailable',
-        error: 'Supabase configuration is missing. Public profile cannot be loaded in production.',
-      };
-    }
-
-    const { data: profileRow, error: profileErr } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', mode.publicProfileId)
-      .single();
-
-    if (profileErr || !profileRow) {
-      return {
-        profile: normalizeProfile(null),
-        links: [],
-        customLogos: [],
-        profileId: null,
-        source: 'unavailable',
-        error: profileErr?.message || 'Configured public profile was not found.',
-      };
-    }
-
-    const rawRow = profileRow as Record<string, unknown>;
-    const rawSocials = (rawRow.socials && typeof rawRow.socials === 'object'
-      ? rawRow.socials
-      : null) as Record<string, unknown> | null;
-
-    const { data: linksRows, error: linksErr } = await supabase
-      .from('links')
-      .select('*')
-      .eq('profile_id', profileRow.id)
-      .eq('is_active', true)
-      .order('sort_order', { ascending: true });
-
-    const baseLinks = linksErr
-      ? []
-      : normalizeLinks((linksRows || []) as DbLinkRow[], { activeOnly: true });
-    const bundle = normalizeLoadedBundle(
-      rawRow,
-      baseLinks,
-      normalizeCustomLogos(rawSocials?.custom_logos),
-    );
-
-    if (linksErr) {
-      return {
-        profile: bundle.profile,
-        links: [],
-        customLogos: bundle.customLogos,
-        profileId: String(profileRow.id),
-        source: 'supabase',
-        error: linksErr.message,
-      };
-    }
-
-    return {
-      profile: bundle.profile,
-      links: bundle.links,
-      customLogos: bundle.customLogos,
-      profileId: String(profileRow.id),
-      source: 'supabase',
-    };
-  };
-
-  const loadCmsData = async (): Promise<LoadDataResult> => {
+  const loadCmsData = async (options: { force?: boolean } = {}): Promise<LoadDataResult> => {
     if (mode.isLocalMode) {
       return loadLocal({ activeOnly: false });
     }
@@ -198,61 +162,81 @@ export function useProfileData() {
       };
     }
 
-    const { data: profileRow, error: profileErr } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', mode.publicProfileId)
-      .maybeSingle();
-
-    if (profileErr || !profileRow) {
-      return {
-        profile: normalizeProfile(null),
-        links: [],
-        customLogos: [],
-        profileId: null,
-        source: 'unavailable',
-        error: profileErr?.message || 'Designated profile row not found. Provision the profile row via SQL migration first.',
-      };
+    if (!options.force && cmsCache.value && cmsCache.value.source === 'supabase' && !cmsCache.value.error) {
+      return cmsCache.value;
     }
 
-    const rawRow = profileRow as Record<string, unknown>;
-    const rawSocials = (rawRow.socials && typeof rawRow.socials === 'object'
-      ? rawRow.socials
-      : null) as Record<string, unknown> | null;
+    if (!options.force && inFlightCmsLoad) {
+      return inFlightCmsLoad;
+    }
 
-    const { data: linksRows, error: linksErr } = await supabase
-      .from('links')
-      .select('*')
-      .eq('profile_id', profileRow.id)
-      .order('sort_order', { ascending: true });
+    const run = (async (): Promise<LoadDataResult> => {
+      // Execute profile and links queries concurrently with explicit column allowlists (no select('*'))
+      const [profileRes, linksRes] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select(CMS_PROFILE_COLUMNS)
+          .eq('id', mode.publicProfileId)
+          .maybeSingle(),
+        supabase
+          .from('links')
+          .select(CMS_LINK_COLUMNS)
+          .eq('profile_id', mode.publicProfileId)
+          .order('sort_order', { ascending: true }),
+      ]);
 
-    const baseLinks = linksErr
-      ? []
-      : normalizeLinks((linksRows || []) as DbLinkRow[], { activeOnly: false });
-    const bundle = normalizeLoadedBundle(
-      rawRow,
-      baseLinks,
-      normalizeCustomLogos(rawSocials?.custom_logos),
-    );
+      if (profileRes.error || !profileRes.data) {
+        return {
+          profile: normalizeProfile(null),
+          links: [],
+          customLogos: [],
+          profileId: null,
+          source: 'unavailable',
+          error:
+            profileRes.error?.message ||
+            'Designated profile row not found. Provision the profile row via SQL migration first.',
+        };
+      }
 
-    if (linksErr) {
-      return {
+      const rawRow = profileRes.data as unknown as Record<string, unknown>;
+      const rawSocials = (
+        rawRow.socials && typeof rawRow.socials === 'object' ? rawRow.socials : null
+      ) as Record<string, unknown> | null;
+
+      const baseLinks = linksRes.error
+        ? []
+        : normalizeLinks((linksRes.data || []) as DbLinkRow[], { activeOnly: false });
+
+      const bundle = normalizeLoadedBundle(
+        rawRow,
+        baseLinks,
+        normalizeCustomLogos(rawSocials?.custom_logos),
+      );
+
+      const loaded: LoadDataResult = {
         profile: bundle.profile,
-        links: [],
+        links: linksRes.error ? [] : bundle.links,
         customLogos: bundle.customLogos,
-        profileId: String(profileRow.id),
+        profileId: String(profileRes.data.id),
         source: 'supabase',
-        error: linksErr.message,
+        error: linksRes.error?.message,
       };
-    }
 
-    return {
-      profile: bundle.profile,
-      links: bundle.links,
-      customLogos: bundle.customLogos,
-      profileId: String(profileRow.id),
-      source: 'supabase',
-    };
+      if (!loaded.error) {
+        cmsCache.value = loaded;
+      }
+
+      return loaded;
+    })();
+
+    inFlightCmsLoad = run;
+    try {
+      return await run;
+    } finally {
+      if (inFlightCmsLoad === run) {
+        inFlightCmsLoad = null;
+      }
+    }
   };
 
   const validateBeforeSave = (
@@ -289,16 +273,55 @@ export function useProfileData() {
     return null;
   };
 
+  const triggerPublicRevalidation = async (): Promise<boolean> => {
+    if (!supabase || typeof window === 'undefined') return false;
+    try {
+      const { data } = await supabase.auth.getSession();
+      const accessToken = data.session?.access_token;
+      if (!accessToken) return false;
+
+      const res = await $fetch<{ revalidated?: boolean }>('/api/revalidate', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+      return Boolean(res?.revalidated);
+    } catch {
+      return false;
+    }
+  };
+
   const saveCmsData = async (
     profile: ProfileData,
     links: LinkItem[],
     targetProfileId: string | null,
     customLogos: readonly MasterLogo[] = [],
+    previousSnapshot?: CmsPersistedSnapshot | null,
   ): Promise<SaveDataResult> => {
-    const sanitizedLogos = normalizeCustomLogos(customLogos);
+    let sanitizedLogos = normalizeCustomLogos(customLogos);
     const validationErr = validateBeforeSave(profile, links, sanitizedLogos);
     if (validationErr) {
       return { ok: false, error: validationErr };
+    }
+
+    // No-op fast path: skip all writes when nothing changed since last persisted state
+    if (previousSnapshot) {
+      const prevSerialized = JSON.stringify(previousSnapshot);
+      const currSerialized = JSON.stringify({
+        profile,
+        links,
+        customLogos: sanitizedLogos,
+      });
+      if (prevSerialized === currSerialized) {
+        return {
+          ok: true,
+          profile,
+          links,
+          customLogos: sanitizedLogos,
+          skipped: true,
+        };
+      }
     }
 
     if (mode.isLocalMode) {
@@ -323,7 +346,7 @@ export function useProfileData() {
         return { ok: false, error: linksWrite.error };
       }
 
-      return { ok: true, links, customLogos: sanitizedLogos };
+      return { ok: true, profile: profileToSave, links, customLogos: sanitizedLogos };
     }
 
     // Production / Supabase mode never falls back to local mock writes
@@ -332,100 +355,278 @@ export function useProfileData() {
     }
 
     const activeId = targetProfileId || mode.publicProfileId;
-    const updatedSocials = {
-      ...migrateSocials(profile.socials),
-      meta_title: profile.meta_title || null,
-      meta_description: profile.meta_description || null,
-      favicon_url: profile.faviconUrl || null,
-      font_family: normalizePublicFont(profile.fontFamily),
-      custom_logos: sanitizedLogos,
-    };
+    let nextProfile: ProfileData = { ...profile };
 
-    const { error: profileUpdateErr } = await supabase
-      .from('profiles')
-      .update({
-        display_name: profile.name,
-        title: profile.title,
-        bio: profile.bio,
-        avatar_url: profile.avatar,
-        active_theme: profile.active_theme || 'clean-light',
-        electric_accent_color: profile.electricAccentColor || null,
-        socials: updatedSocials,
-      })
-      .eq('id', activeId);
+    // Optional Supabase Storage media offload (uploads only newly added Data URIs)
+    if (mode.supabaseStorageBucket) {
+      const [avatarUpload, faviconUpload, uploadedLogos] = await Promise.all([
+        uploadDataUriToStorageIfConfigured(
+          supabase,
+          mode.supabaseStorageBucket,
+          'avatars',
+          'avatar',
+          nextProfile.avatar,
+        ),
+        uploadDataUriToStorageIfConfigured(
+          supabase,
+          mode.supabaseStorageBucket,
+          'favicons',
+          'favicon',
+          nextProfile.faviconUrl,
+        ),
+        Promise.all(
+          sanitizedLogos.map(async (logo) => {
+            if (!logo.image || !logo.image.startsWith('data:image/')) return logo;
+            const res = await uploadDataUriToStorageIfConfigured(
+              supabase,
+              mode.supabaseStorageBucket,
+              'logos',
+              logo.id,
+              logo.image,
+            );
+            return res.uploaded ? { ...logo, image: res.url } : logo;
+          }),
+        ),
+      ]);
 
-    if (profileUpdateErr) {
-      return { ok: false, error: profileUpdateErr.message };
+      nextProfile = {
+        ...nextProfile,
+        avatar: avatarUpload.url,
+        faviconUrl: faviconUpload.url,
+      };
+      sanitizedLogos = uploadedLogos;
     }
 
-    const { data: dbLinks, error: fetchErr } = await supabase
-      .from('links')
-      .select('id')
-      .eq('profile_id', activeId);
+    // 1. Minimal diffed profile update (skip completely when only links changed)
+    const nextDbSocials = buildDbSocialsPayload(nextProfile, sanitizedLogos);
+    const profilePatch: Record<string, unknown> = {};
 
-    if (fetchErr) {
-      return { ok: false, error: fetchErr.message };
+    if (!previousSnapshot) {
+      profilePatch.display_name = nextProfile.name;
+      profilePatch.title = nextProfile.title;
+      profilePatch.bio = nextProfile.bio;
+      profilePatch.avatar_url = nextProfile.avatar;
+      profilePatch.active_theme = nextProfile.active_theme || 'clean-light';
+      profilePatch.electric_accent_color = nextProfile.electricAccentColor || null;
+      profilePatch.socials = nextDbSocials;
+    } else {
+      const prevP = previousSnapshot.profile;
+      const prevDbSocials = buildDbSocialsPayload(prevP, previousSnapshot.customLogos);
+
+      if (nextProfile.name !== prevP.name) profilePatch.display_name = nextProfile.name;
+      if (nextProfile.title !== prevP.title) profilePatch.title = nextProfile.title;
+      if (nextProfile.bio !== prevP.bio) profilePatch.bio = nextProfile.bio;
+      if (nextProfile.avatar !== prevP.avatar) profilePatch.avatar_url = nextProfile.avatar;
+      if ((nextProfile.active_theme || 'clean-light') !== (prevP.active_theme || 'clean-light')) {
+        profilePatch.active_theme = nextProfile.active_theme || 'clean-light';
+      }
+      if ((nextProfile.electricAccentColor || null) !== (prevP.electricAccentColor || null)) {
+        profilePatch.electric_accent_color = nextProfile.electricAccentColor || null;
+      }
+      if (JSON.stringify(nextDbSocials) !== JSON.stringify(prevDbSocials)) {
+        profilePatch.socials = nextDbSocials;
+      }
     }
 
-    const dbLinkIds = (dbLinks || []).map((l) => String(l.id));
-    const currentLinkIds = links.map((l) => l.id).filter((id) => !id.startsWith('new-'));
-    const idsToDelete = dbLinkIds.filter((id) => !currentLinkIds.includes(id));
+    if (Object.keys(profilePatch).length > 0) {
+      const { error: profileUpdateErr } = await supabase
+        .from('profiles')
+        .update(profilePatch)
+        .eq('id', activeId);
+
+      if (profileUpdateErr) {
+        return { ok: false, error: profileUpdateErr.message };
+      }
+    }
+
+    // 2. Diffed & batched links persistence (avoid unnecessary SELECT, full rewrites, or refetch)
+    const prevLinks = previousSnapshot?.links ?? null;
+    let idsToDelete: string[] = [];
+
+    if (prevLinks) {
+      const currentExistingIds = new Set(
+        links.map((l) => l.id).filter((id) => !id.startsWith('new-')),
+      );
+      idsToDelete = prevLinks
+        .map((l) => l.id)
+        .filter((id) => !id.startsWith('new-') && !currentExistingIds.has(id));
+    } else {
+      const { data: dbLinks, error: fetchErr } = await supabase
+        .from('links')
+        .select('id')
+        .eq('profile_id', activeId);
+
+      if (fetchErr) {
+        return { ok: false, error: fetchErr.message };
+      }
+
+      const currentExistingIds = new Set(
+        links.map((l) => l.id).filter((id) => !id.startsWith('new-')),
+      );
+      idsToDelete = (dbLinks || [])
+        .map((l) => String(l.id))
+        .filter((id) => !currentExistingIds.has(id));
+    }
 
     if (idsToDelete.length > 0) {
-      const { error: deleteErr } = await supabase.from('links').delete().in('id', idsToDelete);
+      const { error: deleteErr } = await supabase
+        .from('links')
+        .delete()
+        .in('id', idsToDelete)
+        .eq('profile_id', activeId);
       if (deleteErr) {
         return { ok: false, error: deleteErr.message };
       }
     }
 
+    const prevLinkMap = new Map<string, { link: LinkItem; order: number }>();
+    if (prevLinks) {
+      prevLinks.forEach((item, index) => {
+        prevLinkMap.set(item.id, { link: item, order: index });
+      });
+    }
+
+    const toInsert: Array<{
+      tempIndex: number;
+      payload: {
+        profile_id: string;
+        title: string;
+        description: string | null;
+        url: string;
+        icon_name: string;
+        featured: boolean;
+        is_active: boolean;
+        sort_order: number;
+      };
+    }> = [];
+
+    const toUpdate: Array<{
+      id: string;
+      payload: {
+        title: string;
+        description: string | null;
+        url: string;
+        icon_name: string;
+        featured: boolean;
+        is_active: boolean;
+        sort_order: number;
+      };
+    }> = [];
+
     for (let i = 0; i < links.length; i++) {
       const link = links[i];
-      const payload = {
-        profile_id: activeId,
-        title: link.title,
-        description: link.description || null,
-        url: link.url,
-        icon_name: link.icon,
-        featured: link.featured,
-        is_active: link.is_active !== false,
-        sort_order: i,
-      };
-
       if (link.id.startsWith('new-')) {
-        const { error: insertErr } = await supabase.from('links').insert(payload);
-        if (insertErr) {
-          return { ok: false, error: insertErr.message };
-        }
+        toInsert.push({
+          tempIndex: i,
+          payload: {
+            profile_id: activeId,
+            title: link.title,
+            description: link.description || null,
+            url: link.url,
+            icon_name: link.icon,
+            featured: link.featured,
+            is_active: link.is_active !== false,
+            sort_order: i,
+          },
+        });
       } else {
-        const { error: updateErr } = await supabase.from('links').update(payload).eq('id', link.id);
-        if (updateErr) {
-          return { ok: false, error: updateErr.message };
+        const prevEntry = prevLinkMap.get(link.id);
+        const hasChanged =
+          !prevEntry ||
+          prevEntry.order !== i ||
+          prevEntry.link.title !== link.title ||
+          (prevEntry.link.description || '') !== (link.description || '') ||
+          prevEntry.link.url !== link.url ||
+          prevEntry.link.icon !== link.icon ||
+          Boolean(prevEntry.link.featured) !== Boolean(link.featured) ||
+          (prevEntry.link.is_active !== false) !== (link.is_active !== false);
+
+        if (hasChanged) {
+          toUpdate.push({
+            id: link.id,
+            payload: {
+              title: link.title,
+              description: link.description || null,
+              url: link.url,
+              icon_name: link.icon,
+              featured: link.featured,
+              is_active: link.is_active !== false,
+              sort_order: i,
+            },
+          });
         }
       }
     }
 
-    const { data: refreshedLinks, error: refreshErr } = await supabase
-      .from('links')
-      .select('*')
-      .eq('profile_id', activeId)
-      .order('sort_order', { ascending: true });
+    const finalLinks = [...links];
 
-    if (refreshErr) {
-      return { ok: true, links, customLogos: sanitizedLogos };
+    // Batch insert all newly added links in 1 request and map assigned UUIDs directly
+    if (toInsert.length > 0) {
+      const { data: insertedRows, error: insertErr } = await supabase
+        .from('links')
+        .insert(toInsert.map((entry) => entry.payload))
+        .select(CMS_LINK_COLUMNS);
+
+      if (insertErr) {
+        return { ok: false, error: insertErr.message };
+      }
+
+      const normalizedInserted = normalizeLinks((insertedRows || []) as DbLinkRow[], {
+        activeOnly: false,
+      });
+
+      // Match inserted rows back to their sort_order slot
+      toInsert.forEach((entry, idx) => {
+        const matched = normalizedInserted[idx];
+        if (matched) {
+          finalLinks[entry.tempIndex] = matched;
+        }
+      });
     }
+
+    // Update only modified/reordered links concurrently
+    if (toUpdate.length > 0) {
+      const updateResults = await Promise.all(
+        toUpdate.map((entry) =>
+          supabase
+            .from('links')
+            .update(entry.payload)
+            .eq('id', entry.id)
+            .eq('profile_id', activeId),
+        ),
+      );
+
+      const failedUpdate = updateResults.find((r) => r.error);
+      if (failedUpdate?.error) {
+        return { ok: false, error: failedUpdate.error.message };
+      }
+    }
+
+    // Update scoped CMS cache directly without an extra refetch round trip
+    cmsCache.value = {
+      profile: nextProfile,
+      links: finalLinks,
+      customLogos: sanitizedLogos,
+      profileId: activeId,
+      source: 'supabase',
+    };
+
+    const revalidated = await triggerPublicRevalidation();
 
     return {
       ok: true,
-      links: normalizeLinks((refreshedLinks || []) as DbLinkRow[], { activeOnly: false }),
+      profile: nextProfile,
+      links: finalLinks,
       customLogos: sanitizedLogos,
+      revalidated,
     };
   };
 
   return {
     mode,
     supabase,
-    loadPublicData,
     loadCmsData,
     saveCmsData,
+    clearCmsCache,
   };
 }

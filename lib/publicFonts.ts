@@ -140,6 +140,30 @@ export function getPublicFontFamilyCss(fontId: PublicFontId): string | null {
   return PUBLIC_FONT_MAP[fontId]?.family ?? null;
 }
 
+export function getPublicFontFaceCss(fontId: PublicFontId): string {
+  if (fontId === 'default') return '';
+  return FONT_FACE_CSS[fontId] || '';
+}
+
+/**
+ * Returns the external Google Fonts stylesheet URL ONLY for themes whose original
+ * default typography relies on Outfit (fluent/electric) or Space Mono (retro/solarized).
+ * Returns null for clean-light, pitch-dark, or whenever a custom self-hosted font is active.
+ */
+export function getThemeDefaultFontStylesheet(
+  theme: string,
+  activeCustomFont: PublicFontId,
+): string | null {
+  if (activeCustomFont !== 'default') return null;
+  if (theme === 'retro' || theme === 'solarized') {
+    return 'https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap';
+  }
+  if (theme === 'fluent' || theme === 'electric') {
+    return 'https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap';
+  }
+  return null;
+}
+
 /**
  * Lazily registers only the requested @font-face rule(s) in <head> without duplicating declarations.
  */

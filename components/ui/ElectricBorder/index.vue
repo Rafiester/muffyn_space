@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch, type CSSProperties } from 'vue';
+import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch, type CSSProperties } from 'vue';
 
 interface ElectricBorderProps {
   color?: string;
@@ -14,17 +14,20 @@ const props = withDefaults(defineProps<ElectricBorderProps>(), {
   color: '#28FF85',
   speed: 1,
   chaos: 0.12,
-  borderRadius: 24
+  borderRadius: 24,
 });
 
 function hexToRgba(hex: string, alpha: number = 1): string {
-  if (!hex) return `rgba(0,0,0,${alpha})`;
-  let h = hex.replace('#', '');
+  if (!hex) return `rgba(40, 255, 133, ${alpha})`;
+  let h = hex.trim().replace('#', '');
   if (h.length === 3) {
     h = h
       .split('')
-      .map(c => c + c)
+      .map((c) => c + c)
       .join('');
+  }
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) {
+    return `rgba(40, 255, 133, ${alpha})`;
   }
   const int = parseInt(h, 16);
   const r = (int >> 16) & 255;
@@ -35,9 +38,6 @@ function hexToRgba(hex: string, alpha: number = 1): string {
 
 const canvasRef = useTemplateRef<HTMLCanvasElement>('canvasRef');
 const containerRef = useTemplateRef<HTMLDivElement>('containerRef');
-const animationRef = ref<number | null>(null);
-const timeRef = ref(0);
-const lastFrameTimeRef = ref(0);
 
 function random(x: number): number {
   return (Math.sin(x * 12.9898) * 43758.5453) % 1;
@@ -69,7 +69,7 @@ function octavedNoise(
   baseFrequency: number,
   time: number,
   seed: number,
-  baseFlatness: number
+  baseFlatness: number,
 ): number {
   let y = 0;
   let amplitude = baseAmplitude;
@@ -94,12 +94,12 @@ function getCornerPoint(
   radius: number,
   startAngle: number,
   arcLength: number,
-  progress: number
+  progress: number,
 ): { x: number; y: number } {
   const angle = startAngle + progress * arcLength;
   return {
     x: centerX + radius * Math.cos(angle),
-    y: centerY + radius * Math.sin(angle)
+    y: centerY + radius * Math.sin(angle),
   };
 }
 
@@ -109,10 +109,10 @@ function getRoundedRectPoint(
   top: number,
   width: number,
   height: number,
-  radius: number
+  radius: number,
 ): { x: number; y: number } {
-  const straightWidth = width - 2 * radius;
-  const straightHeight = height - 2 * radius;
+  const straightWidth = Math.max(0.001, width - 2 * radius);
+  const straightHeight = Math.max(0.001, height - 2 * radius);
   const cornerArc = (Math.PI * radius) / 2;
   const totalPerimeter = 2 * straightWidth + 2 * straightHeight + 4 * cornerArc;
   const distance = t * totalPerimeter;
@@ -126,7 +126,7 @@ function getRoundedRectPoint(
   accumulated += straightWidth;
 
   if (distance <= accumulated + cornerArc) {
-    const progress = (distance - accumulated) / cornerArc;
+    const progress = cornerArc > 0 ? (distance - accumulated) / cornerArc : 0;
     return getCornerPoint(left + width - radius, top + radius, radius, -Math.PI / 2, Math.PI / 2, progress);
   }
   accumulated += cornerArc;
@@ -138,7 +138,7 @@ function getRoundedRectPoint(
   accumulated += straightHeight;
 
   if (distance <= accumulated + cornerArc) {
-    const progress = (distance - accumulated) / cornerArc;
+    const progress = cornerArc > 0 ? (distance - accumulated) / cornerArc : 0;
     return getCornerPoint(left + width - radius, top + height - radius, radius, 0, Math.PI / 2, progress);
   }
   accumulated += cornerArc;
@@ -150,7 +150,7 @@ function getRoundedRectPoint(
   accumulated += straightWidth;
 
   if (distance <= accumulated + cornerArc) {
-    const progress = (distance - accumulated) / cornerArc;
+    const progress = cornerArc > 0 ? (distance - accumulated) / cornerArc : 0;
     return getCornerPoint(left + radius, top + height - radius, radius, Math.PI / 2, Math.PI / 2, progress);
   }
   accumulated += cornerArc;
@@ -161,7 +161,7 @@ function getRoundedRectPoint(
   }
   accumulated += straightHeight;
 
-  const progress = (distance - accumulated) / cornerArc;
+  const progress = cornerArc > 0 ? (distance - accumulated) / cornerArc : 0;
   return getCornerPoint(left + radius, top + radius, radius, Math.PI, Math.PI / 2, progress);
 }
 
@@ -169,7 +169,7 @@ function resolveBorderRadius(
   borderRadius: CSSProperties['borderRadius'] | number | undefined,
   maxRadius: number,
   width: number,
-  height: number
+  height: number,
 ): number {
   if (typeof borderRadius === 'number') {
     return Math.min(borderRadius, maxRadius);
@@ -190,7 +190,9 @@ function resolveBorderRadius(
 }
 
 let cleanup: (() => void) | null = null;
+
 function setupCanvas() {
+  if (typeof window === 'undefined') return;
   const canvas = canvasRef.value;
   const container = containerRef.value;
   if (!canvas || !container) return;
@@ -198,7 +200,7 @@ function setupCanvas() {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const octaves = 10;
+  const octaves = 6;
   const lacunarity = 1.6;
   const gain = 0.7;
   const amplitude = props.chaos;
@@ -206,39 +208,41 @@ function setupCanvas() {
   const baseFlatness = 0;
   const displacement = 60;
   const borderOffset = 60;
+  const minFrameIntervalMs = 33; // ~30fps smooth electric jitter
+
+  let rafId: number | null = null;
+  let elapsedTime = 0;
+  let lastFrameTime = 0;
+  let isInViewport = true;
+  let isPageVisible = !document.hidden;
+  let prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let lastDpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
   const updateSize = () => {
     const rect = container.getBoundingClientRect();
-    const width = rect.width + borderOffset * 2;
-    const height = rect.height + borderOffset * 2;
+    const width = Math.max(borderOffset * 2 + 2, rect.width + borderOffset * 2);
+    const height = Math.max(borderOffset * 2 + 2, rect.height + borderOffset * 2);
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
     canvas.style.width = `${width}px`;
     canvas.style.height = `${height}px`;
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    return { width, height };
+    return { width, height, dpr };
   };
 
   let { width, height } = updateSize();
-  let lastDpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  const drawElectricBorder = (currentTime: number) => {
-    if (!canvas || !ctx) return;
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const renderFrame = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     if (dpr !== lastDpr) {
       lastDpr = dpr;
-      const newSize = updateSize();
-      width = newSize.width;
-      height = newSize.height;
+      const resized = updateSize();
+      width = resized.width;
+      height = resized.height;
     }
-
-    const deltaTime = (currentTime - lastFrameTimeRef.value) / 1000;
-    timeRef.value += deltaTime * props.speed;
-    lastFrameTimeRef.value = currentTime;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -249,28 +253,33 @@ function setupCanvas() {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    const scale = displacement;
-    const left = borderOffset;
-    const top = borderOffset;
     const borderWidth = width - 2 * borderOffset;
     const borderHeight = height - 2 * borderOffset;
+    if (borderWidth <= 0 || borderHeight <= 0) return;
+
     const maxRadius = Math.min(borderWidth, borderHeight) / 2;
     const radius = resolveBorderRadius(
       props.style?.borderRadius ?? props.borderRadius,
       maxRadius,
       borderWidth,
-      borderHeight
+      borderHeight,
     );
 
     const approximatePerimeter = 2 * (borderWidth + borderHeight) + 2 * Math.PI * radius;
-    const sampleCount = Math.floor(approximatePerimeter / 2);
+    const sampleCount = Math.max(48, Math.floor(approximatePerimeter / 3));
 
     ctx.beginPath();
 
     for (let i = 0; i <= sampleCount; i++) {
       const progress = i / sampleCount;
-
-      const point = getRoundedRectPoint(progress, left, top, borderWidth, borderHeight, radius);
+      const point = getRoundedRectPoint(
+        progress,
+        borderOffset,
+        borderOffset,
+        borderWidth,
+        borderHeight,
+        radius,
+      );
 
       const xNoise = octavedNoise(
         progress * 8,
@@ -279,9 +288,9 @@ function setupCanvas() {
         gain,
         amplitude,
         frequency,
-        timeRef.value,
+        elapsedTime,
         0,
-        baseFlatness
+        baseFlatness,
       );
       const yNoise = octavedNoise(
         progress * 8,
@@ -290,13 +299,13 @@ function setupCanvas() {
         gain,
         amplitude,
         frequency,
-        timeRef.value,
+        elapsedTime,
         1,
-        baseFlatness
+        baseFlatness,
       );
 
-      const displacedX = point.x + xNoise * scale;
-      const displacedY = point.y + yNoise * scale;
+      const displacedX = point.x + xNoise * displacement;
+      const displacedY = point.y + yNoise * displacement;
 
       if (i === 0) {
         ctx.moveTo(displacedX, displacedY);
@@ -307,24 +316,94 @@ function setupCanvas() {
 
     ctx.closePath();
     ctx.stroke();
-
-    animationRef.value = requestAnimationFrame(drawElectricBorder);
   };
+
+  const stopLoop = () => {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  };
+
+  const tick = (currentTime: number) => {
+    if (!isInViewport || !isPageVisible || prefersReducedMotion) {
+      rafId = null;
+      return;
+    }
+
+    if (lastFrameTime === 0) {
+      lastFrameTime = currentTime;
+    }
+
+    const deltaMs = currentTime - lastFrameTime;
+    if (deltaMs >= minFrameIntervalMs) {
+      // Clamp delta to prevent jumps after tab resume
+      elapsedTime += Math.min(deltaMs, 100) / 1000 * props.speed;
+      lastFrameTime = currentTime;
+      renderFrame();
+    }
+
+    rafId = requestAnimationFrame(tick);
+  };
+
+  const startOrSyncLoop = () => {
+    if (prefersReducedMotion) {
+      stopLoop();
+      renderFrame();
+      return;
+    }
+    if (isInViewport && isPageVisible) {
+      if (rafId === null) {
+        lastFrameTime = 0;
+        rafId = requestAnimationFrame(tick);
+      }
+    } else {
+      stopLoop();
+    }
+  };
+
+  const handleVisibilityChange = () => {
+    isPageVisible = !document.hidden;
+    startOrSyncLoop();
+  };
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const handleMotionChange = (e: MediaQueryListEvent) => {
+    prefersReducedMotion = e.matches;
+    startOrSyncLoop();
+  };
+  motionQuery.addEventListener?.('change', handleMotionChange);
+
+  let intersectionObserver: IntersectionObserver | null = null;
+  if ('IntersectionObserver' in window) {
+    intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        isInViewport = entries.some((entry) => entry.isIntersecting);
+        startOrSyncLoop();
+      },
+      { rootMargin: '80px' },
+    );
+    intersectionObserver.observe(container);
+  }
 
   const resizeObserver = new ResizeObserver(() => {
     const newSize = updateSize();
     width = newSize.width;
     height = newSize.height;
+    renderFrame();
   });
   resizeObserver.observe(container);
 
-  animationRef.value = requestAnimationFrame(drawElectricBorder);
+  renderFrame();
+  startOrSyncLoop();
 
   cleanup = () => {
-    if (animationRef.value) {
-      cancelAnimationFrame(animationRef.value);
-    }
+    stopLoop();
     resizeObserver.disconnect();
+    intersectionObserver?.disconnect();
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    motionQuery.removeEventListener?.('change', handleMotionChange);
   };
 }
 
@@ -335,15 +414,11 @@ watch(
     props.chaos,
     props.borderRadius,
     props.style?.borderRadius,
-    octavedNoise,
-    getRoundedRectPoint
   ],
   () => {
     cleanup?.();
-    requestAnimationFrame(() => {
-      setupCanvas();
-    });
-  }
+    setupCanvas();
+  },
 );
 
 onMounted(() => {
@@ -352,12 +427,13 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   cleanup?.();
+  cleanup = null;
 });
 
 const wrapperStyle = computed<CSSProperties>(() => ({
   '--electric-border-color': props.color,
   borderRadius: `${props.borderRadius}px`,
-  ...props.style
+  ...props.style,
 }));
 </script>
 

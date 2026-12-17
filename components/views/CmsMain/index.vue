@@ -33,7 +33,7 @@ import type { CmsToastMessage } from '../../admin/ui/CmsToast.vue';
 const router = useRouter();
 const { mode, supabase, verifySession, signOut } = useCmsAuth();
 const { cmsTheme, initCmsTheme, cleanupDocumentCmsTheme } = useCmsTheme();
-const { loadCmsData: fetchCmsData, saveCmsData } = useProfileData();
+const { loadCmsData: fetchCmsData, saveCmsData, clearCmsCache } = useProfileData();
 
 const mounted = shallowRef(false);
 const loading = shallowRef(true);
@@ -327,6 +327,7 @@ const confirmDiscardChanges = () => {
 };
 
 const saveAllChanges = async () => {
+  if (saving.value) return;
   saveError.value = false;
 
   // Validate social platform selections and URLs before publishing
@@ -399,11 +400,25 @@ const saveAllChanges = async () => {
   linksManagerRef.value?.clearValidationState();
   saving.value = true;
   try {
+    let previousSnapshot: {
+      profile: ProfileData;
+      links: LinkItem[];
+      customLogos: MasterLogo[];
+    } | null = null;
+    if (savedSnapshot.value) {
+      try {
+        previousSnapshot = JSON.parse(savedSnapshot.value);
+      } catch {
+        previousSnapshot = null;
+      }
+    }
+
     const result = await saveCmsData(
       profile.value,
       links.value,
       profileId.value,
-      customLogos.value
+      customLogos.value,
+      previousSnapshot,
     );
     if (!result.ok) {
       saveError.value = true;
@@ -411,6 +426,9 @@ const saveAllChanges = async () => {
       return;
     }
 
+    if (result.profile) {
+      profile.value = result.profile;
+    }
     if (result.links) {
       links.value = result.links;
     }
@@ -424,10 +442,14 @@ const saveAllChanges = async () => {
       customLogos: customLogos.value,
     });
     showToast(
-      mode.isLocalMode
-        ? 'Changes saved to local browser storage.'
-        : 'All CMS changes published successfully.',
-      'success'
+      result.skipped
+        ? 'No unsaved changes to save.'
+        : mode.isLocalMode
+          ? 'Changes saved to local browser storage.'
+          : result.revalidated
+            ? 'All CMS changes published and live cache refreshed.'
+            : 'All CMS changes published (public cache refreshes within 60s).',
+      result.skipped ? 'info' : 'success'
     );
   } finally {
     saving.value = false;
@@ -435,6 +457,7 @@ const saveAllChanges = async () => {
 };
 
 const handleLogout = async () => {
+  clearCmsCache();
   await signOut();
   await router.push('/th3w3b4dm1n/login');
 };

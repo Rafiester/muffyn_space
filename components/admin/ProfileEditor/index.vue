@@ -279,8 +279,8 @@ onBeforeUnmount(() => {
       @close="showRemoveConfirm = false"
     />
 
-    <!-- Cropper Modal -->
-    <AdminAvatarUploader
+    <!-- Cropper Modal (Lazy-loaded on demand) -->
+    <LazyAdminAvatarUploader
       v-if="showCropper && selectedFile"
       :file="selectedFile"
       @crop="handleCropSuccess"

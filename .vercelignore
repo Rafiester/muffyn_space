@@ -1,0 +1,14 @@
+# Exclude local AI skill directories, documentation, and local caches from Vercel upload context
+# Preserves public/fonts/**/LICENSE.txt and all runtime/build assets.
+.agents/
+.claude/
+.github/
+docs/
+.env
+.env.*
+!.env.example
+.nuxt/
+.output/
+dist/
+*.log
+*.tsbuildinfo

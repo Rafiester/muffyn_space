@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import ElectricBorder from '../../ui/ElectricBorder/index.vue';
+import { computed, defineAsyncComponent } from 'vue';
 import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
 import { extractSocialCards } from '../../../lib/dataNormalizer';
 import { resolveMasterLogo } from '../../../lib/logoRegistry';
 import { getSafeHref } from '../../../lib/validation';
 import type { MasterLogo, ProfileData, SocialCard, ThemeId } from '../../../types/cms';
+
+const ElectricBorder = defineAsyncComponent(() => import('../../ui/ElectricBorder/index.vue'));
 
 const props = defineProps<{
   profile: ProfileData;

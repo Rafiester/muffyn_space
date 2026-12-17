@@ -2,7 +2,7 @@
 
 A personal, free, self-owned link-in-bio web application with multiple visual themes, an integrated admin CMS, local demo persistence, and optional Supabase backend support.
 
-> **Project Phase**: Phase 0.2 single-owner authentication, local/production isolation, input validation, and non-destructive SQL migration preparation complete. Remote database migration & visual redesign remain pending owner direction.
+> **Project Phase**: Phase 1.8 complete locally — CMS redesigned (Phase 1.0–1.7), public SSR + Vercel ISR (`60s`), anonymous single-query PostgREST loader, diffed CMS saves, font/JS/canvas optimization, and additive SQL performance migration prepared. Remote Supabase execution & deployment remain pending owner approval.
 > **Naming Note**: The project is currently in transition between its earlier name (`muffytreen` in `package.json` and JWT issuer metadata) and **Muffyn Space** (`Muffyn Space CMS` in the admin sidebar).
 
 ## Tech Stack
@@ -59,8 +59,10 @@ Production builds disable demo authentication completely and fail closed when Su
 | `NUXT_PUBLIC_PUBLIC_PROFILE_ID` | Deterministic public profile row UUID | `a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11` |
 | `NUXT_PUBLIC_OWNER_USER_ID` | Authorized single-owner Supabase Auth user UUID | `your-owner-auth-uuid` |
 | `NUXT_PUBLIC_DEV_USE_SUPABASE` | Opt-in to test Supabase during `npm run dev` (`false` by default) | `false` |
+| `NUXT_PUBLIC_SUPABASE_STORAGE_BUCKET` | Optional public Supabase Storage bucket for uploaded avatars/favicons/logos | `muffyn-media` |
+| `NUXT_ISR_BYPASS_TOKEN` | Optional server-only (`>=32` chars, never `NUXT_PUBLIC_*`) token for on-demand Vercel ISR revalidation | `your-32-char-random-secret` |
 
-A non-destructive compatibility & single-owner RLS migration is prepared at [docs/migrations/phase-0.2-single-owner.sql](docs/migrations/phase-0.2-single-owner.sql) (not yet executed against any remote database).
+Non-destructive SQL migrations are prepared locally at [docs/migrations/phase-0.2-single-owner.sql](docs/migrations/phase-0.2-single-owner.sql) (single-owner RLS & schema compatibility) and [docs/migrations/phase-1.8-performance-and-storage.sql](docs/migrations/phase-1.8-performance-and-storage.sql) (targeted indexes, `(select auth.uid())` RLS optimization, and optional Storage bucket policy template) — not yet executed against any remote database.
 
 ## Supabase Keep Alive
 
@@ -116,4 +118,6 @@ Configure these secrets in:
 - [docs/COMPONENT_STATUS.md](docs/COMPONENT_STATUS.md) — Component inventory
 - [docs/PHASE_0_1_REPORT.md](docs/PHASE_0_1_REPORT.md) — Phase 0.1 tooling & dependency foundation report
 - [docs/PHASE_0_2_REPORT.md](docs/PHASE_0_2_REPORT.md) — Phase 0.2 single-owner auth, DB migration & validation report
+- [docs/PERFORMANCE_OPTIMIZATION.md](docs/PERFORMANCE_OPTIMIZATION.md) — Phase 1.8 Vercel, Supabase, SSR/ISR & free-tier performance report
+- [docs/deployment.md](docs/deployment.md) — Vercel & Supabase deployment guide (Nuxt 3 + ISR + Storage)
 - [docs/REVAMP_ROADMAP.md](docs/REVAMP_ROADMAP.md) — Owner-driven future roadmap

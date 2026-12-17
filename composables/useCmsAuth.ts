@@ -31,6 +31,9 @@ export function recordLoginHistory(role: string, email: string): void {
   }
 }
 
+let inFlightVerify: Promise<AuthSessionResult> | null = null;
+const VERIFY_HANDOFF_TTL_MS = 5000;
+
 export function useCmsAuth() {
   const mode = useAppMode();
   const supabase = getSupabaseClient(
@@ -39,7 +42,17 @@ export function useCmsAuth() {
     mode.isSupabaseActive,
   );
 
-  const verifySession = async (): Promise<AuthSessionResult> => {
+  const cachedAuth = useState<{
+    result: AuthSessionResult;
+    verifiedAt: number;
+  } | null>('muffyn-cms-auth-cache', () => null);
+
+  const invalidateSessionCache = () => {
+    cachedAuth.value = null;
+    inFlightVerify = null;
+  };
+
+  const verifySession = async (options: { force?: boolean } = {}): Promise<AuthSessionResult> => {
     if (typeof window === 'undefined') {
       return { authenticated: false, email: null };
     }
@@ -70,29 +83,55 @@ export function useCmsAuth() {
       };
     }
 
-    const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
-    if (sessionErr || !sessionData.session) {
-      return { authenticated: false, email: null };
+    // Reuse short-lived verified session across middleware -> component mount handoff
+    if (
+      !options.force &&
+      cachedAuth.value &&
+      Date.now() - cachedAuth.value.verifiedAt < VERIFY_HANDOFF_TTL_MS
+    ) {
+      return cachedAuth.value.result;
     }
 
-    const { data: userData, error: userErr } = await supabase.auth.getUser();
-    if (userErr || !userData.user) {
-      return { authenticated: false, email: null };
+    if (!options.force && inFlightVerify) {
+      return inFlightVerify;
     }
 
-    if (userData.user.id !== mode.ownerUserId) {
-      await supabase.auth.signOut();
-      return {
-        authenticated: false,
-        email: null,
-        reason: 'Unauthorized: signed-in account is not the configured site owner.',
+    const run = (async (): Promise<AuthSessionResult> => {
+      const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+      if (sessionErr || !sessionData.session) {
+        return { authenticated: false, email: null };
+      }
+
+      const { data: userData, error: userErr } = await supabase.auth.getUser();
+      if (userErr || !userData.user) {
+        return { authenticated: false, email: null };
+      }
+
+      if (userData.user.id !== mode.ownerUserId) {
+        await supabase.auth.signOut();
+        return {
+          authenticated: false,
+          email: null,
+          reason: 'Unauthorized: signed-in account is not the configured site owner.',
+        };
+      }
+
+      const verified: AuthSessionResult = {
+        authenticated: true,
+        email: userData.user.email || 'Owner',
       };
-    }
+      cachedAuth.value = { result: verified, verifiedAt: Date.now() };
+      return verified;
+    })();
 
-    return {
-      authenticated: true,
-      email: userData.user.email || 'Owner',
-    };
+    inFlightVerify = run;
+    try {
+      return await run;
+    } finally {
+      if (inFlightVerify === run) {
+        inFlightVerify = null;
+      }
+    }
   };
 
   const signInLocalDev = (username: string, password: string): AuthSessionResult => {
@@ -160,13 +199,16 @@ export function useCmsAuth() {
     }
 
     recordLoginHistory('Owner', data.user.email || 'owner@muffyn.space');
-    return {
+    const verified: AuthSessionResult = {
       authenticated: true,
       email: data.user.email || 'Owner',
     };
+    cachedAuth.value = { result: verified, verifiedAt: Date.now() };
+    return verified;
   };
 
   const signOut = async (): Promise<void> => {
+    invalidateSessionCache();
     if (import.meta.dev && typeof window !== 'undefined') {
       // Clear only authentication state; preserve cms-profile, cms-links, and user-theme
       localStorage.removeItem(DEV_SESSION_STORAGE_KEY);
@@ -186,6 +228,7 @@ export function useCmsAuth() {
     mode,
     supabase,
     verifySession,
+    invalidateSessionCache,
     signInLocalDev,
     signInWithSupabase,
     signOut,

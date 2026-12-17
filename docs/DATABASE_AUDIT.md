@@ -74,3 +74,16 @@ The codebase mixes incompatible assumptions:
 - It adds missing columns (`profiles.title`, `profiles.electric_accent_color`, `profiles.socials`, `profiles.owner_user_id`, timestamps, and `links` fields), normalizes `'minimalist'` -> `'clean-light'`, attaches `updated_at` triggers, revokes excess privileges, locks down `cms_users`, and applies restrictive single-owner RLS policies (`owner_user_id = auth.uid()`).
 - Application code now queries `profiles` deterministically by `NUXT_PUBLIC_PUBLIC_PROFILE_ID` (`eq('id', publicProfileId)`) rather than arbitrary `.limit(1).single()`.
 - **Remote Status**: This SQL migration has **not** been executed or verified against any remote Supabase database yet; owner provisioning (`UPDATE public.profiles SET owner_user_id = '<UUID>'`) is required before public deployment.
+
+---
+
+## 5. Phase 1.8 Performance & Storage Migration Status *(Prepared Locally; Pending Remote Execution)*
+
+- An additive, idempotent SQL migration has been prepared at [docs/migrations/phase-1.8-performance-and-storage.sql](migrations/phase-1.8-performance-and-storage.sql) (designed to run after `phase-0.2-single-owner.sql`):
+  - Adds partial composite index `idx_links_profile_active_sort` on `public.links (profile_id, sort_order) WHERE is_active = true` for public SSR queries.
+  - Adds composite index `idx_links_profile_sort` on `public.links (profile_id, sort_order)` for CMS queries.
+  - Adds index `idx_profiles_owner_user_id` on `public.profiles (owner_user_id)` to support RLS ownership checks.
+  - Rewrites `profiles` and `links` RLS policies to wrap `auth.uid()` in `(select auth.uid())` for PostgreSQL `InitPlan` evaluation.
+  - Includes a commented-out `storage.objects` RLS policy template for optional public bucket `muffyn-media` (`avatars/`, `favicons/`, `logos/`), paired with opt-in upload helper `lib/supabaseMedia.ts`.
+- Application queries now use explicit column allowlists everywhere (`server/utils/publicProfile.ts`, `composables/useProfileData.ts`) — zero `select('*')` queries remain in active runtime code.
+- **Remote Status**: Prepared locally only; not yet executed or benchmarked (`EXPLAIN ANALYZE`) against a live Supabase project.

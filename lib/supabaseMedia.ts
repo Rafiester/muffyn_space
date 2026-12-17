@@ -1,0 +1,83 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+const MIME_TO_EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/webp': 'webp',
+  'image/x-icon': 'ico',
+  'image/vnd.microsoft.icon': 'ico',
+};
+
+function shortHash(input: string): string {
+  let hash = 5381;
+  const sample = input.length > 512 ? `${input.slice(0, 256)}${input.slice(-256)}` : input;
+  for (let i = 0; i < sample.length; i++) {
+    hash = ((hash << 5) + hash) ^ sample.charCodeAt(i);
+  }
+  return Math.abs(hash >>> 0).toString(36);
+}
+
+function decodeBase64DataUri(dataUri: string): { bytes: Uint8Array; mime: string; ext: string } | null {
+  const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(dataUri.trim());
+  if (!match) return null;
+
+  const mime = match[1].toLowerCase();
+  const ext = MIME_TO_EXT[mime];
+  if (!ext) return null;
+
+  try {
+    const binary = atob(match[2]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return { bytes, mime, ext };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Uploads a newly selected raster Data URI to a configured public Supabase Storage bucket
+ * using versioned immutable filenames (cacheControl: 1 year).
+ * Falls back gracefully to the original value when Storage is not configured or unavailable.
+ */
+export async function uploadDataUriToStorageIfConfigured(
+  supabase: SupabaseClient,
+  bucketName: string,
+  folder: 'avatars' | 'favicons' | 'logos',
+  prefix: string,
+  value: string | undefined,
+): Promise<{ url: string; uploaded: boolean }> {
+  const trimmed = (value || '').trim();
+  if (!bucketName || !trimmed || !trimmed.startsWith('data:image/')) {
+    return { url: trimmed, uploaded: false };
+  }
+
+  const decoded = decodeBase64DataUri(trimmed);
+  if (!decoded) {
+    return { url: trimmed, uploaded: false };
+  }
+
+  const safePrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'asset';
+  const filePath = `${folder}/${safePrefix}-${Date.now()}-${shortHash(trimmed)}.${decoded.ext}`;
+
+  const { error } = await supabase.storage.from(bucketName).upload(filePath, decoded.bytes, {
+    contentType: decoded.mime,
+    cacheControl: '31536000',
+    upsert: false,
+  });
+
+  if (error) {
+    // Non-destructive fallback if owner has not provisioned the bucket yet
+    return { url: trimmed, uploaded: false };
+  }
+
+  const { data } = supabase.storage.from(bucketName).getPublicUrl(filePath);
+  if (!data?.publicUrl) {
+    return { url: trimmed, uploaded: false };
+  }
+
+  return { url: data.publicUrl, uploaded: true };
+}

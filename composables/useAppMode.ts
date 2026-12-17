@@ -7,6 +7,7 @@ export interface AppModeState {
   supabasePublishableKey: string;
   publicProfileId: string;
   ownerUserId: string;
+  supabaseStorageBucket: string;
 }
 
 const isNonEmptyConfigValue = (val: string | undefined): val is string => {
@@ -28,6 +29,7 @@ export function useAppMode(): AppModeState {
   const publicProfileId =
     String(pub.publicProfileId || '').trim() || 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
   const ownerUserId = String(pub.ownerUserId || '').trim();
+  const supabaseStorageBucket = String(pub.supabaseStorageBucket || '').trim();
 
   // Production builds never enable local demo mode regardless of config or storage state.
   const devUseSupabase = String(pub.devUseSupabase || '').toLowerCase() === 'true';
@@ -48,5 +50,6 @@ export function useAppMode(): AppModeState {
     supabasePublishableKey,
     publicProfileId,
     ownerUserId,
+    supabaseStorageBucket,
   };
 }

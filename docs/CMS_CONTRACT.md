@@ -7,24 +7,27 @@
 ## 1. End-to-End Data Flow
 
 ```text
-[CMS Editor Input] (ProfileEditor / SocialsEditor / LinksManager / SettingsEditor)
+[CMS Editor Input] (ProfileEditor / SocialsEditor / LinksManager / SettingsEditor / MasterLogoManager)
    │  emit('change' | 'linkChange' | 'reorderAll')
    ▼
-[CmsMain State] (profile.value, links.value)
-   │  saveAllChanges()
-   ├──────────────────────────┬───────────────────────────────┐
-   ▼ (Offline / Local Bypass) ▼ (Supabase Configured & Active)│
-[localStorage]             [Supabase PostgREST]               │
-  - cms-profile              - profiles (update by id)        │
-  - cms-links                - links (delete + loop ins/upd)  │
-   │                          │                               │
-   │ storage event            │ Realtime channel              │
-   └──────────┬───────────────┴───────────────┬───────────────┘
-              ▼                               ▼
-     [FrontendMain loadData()] (onMounted client-side)
-              │
-              ▼
-     [ProfileHeader / LinkCard / ProfileFooter / ThemeToggle / useHead]
+[CmsMain State] (profile.value, links.value, customLogos)
+   │  saveAllChanges() -> saveCmsData() (diffed & batched; 0 writes on no-op)
+   ├──────────────────────────┬────────────────────────────────────────────────┐
+   ▼ (Local Dev Mode)         ▼ (Production Supabase Mode)                     │
+[localStorage]             [Supabase PostgREST + optional Storage]             │
+  - cms-profile              - profiles (minimal patched columns only)         │
+  - cms-links                - links (batched delete/insert, concurrent upd)   │
+  - muffyn-master-logos      - muffyn-media Storage (opt-in via env)           │
+   │                          │  + authenticated POST /api/revalidate          │
+   │ storage event            ▼                                                │
+   │               [Nitro SSR GET /api/public-profile] (1 embedded query,      │
+   │                anonymous, explicit columns, ISR 60s, prunes unused logos) │
+   └──────────┬───────────────┘                                                │
+              ▼                                                                │
+     [FrontendMain useAsyncData()] (SSR in prod; mock + localStorage in dev)   │
+              │                                                                │
+              ▼                                                                │
+     [ProfileHeader / LinkCard / ProfileFooter / ThemeToggle / useHead]        │
 ```
 
 ---
@@ -43,8 +46,8 @@
 | `profile.active_theme` | `SettingsEditor` | `Theme` | `cms-profile.active_theme` | `profiles.active_theme` | `FrontendMain` (`data-theme`) | **Conflict** | `CmsMain` & `ProfileEditor` TS union omits `'electric'`; `user-theme` overrides it; `supabase_setup.sql` defaults `'minimalist'`. |
 | `profile.electricAccentColor` | `SettingsEditor` | `string \| undefined` | `cms-profile.electricAccentColor` | `profiles.electric_accent_color` | `ProfileHeader`, `LinkCard`, `ThemeToggle` | **Schema Discrepancy** | **Column missing from BOTH SQL files**; defaults split (`#6366f1` vs `#10b981`). |
 | `profile.fontFamily` | `SettingsEditor` (`Appearance` tab) | `PublicFontId` (`'default'` \| 5 fonts) | `cms-profile.fontFamily` | `profiles.socials.font_family` (JSONB) | `FrontendMain` (`data-custom-font` + `--public-font-family`) | **Synced (Phase 1.5)** | Validated via `normalizePublicFont()` (`lib/publicFonts.ts`); safely falls back to `'default'` on missing/invalid values; zero unmigrated DB column dependency. |
-| `profile.meta_title` | `SettingsEditor` | `string \| undefined` | `cms-profile.meta_title` | `profiles.socials.meta_title` (JSONB) | `FrontendMain` `useHead` `<title>` | **Overloaded / SSR Broken** | Stored inside `socials` JSONB in DB vs top-level locally; ignored on SSR (`<title>Personal Space</title>`). |
-| `profile.meta_description` | `SettingsEditor` | `string \| undefined` | `cms-profile.meta_description` | `profiles.socials.meta_description` (JSONB) | `FrontendMain` `useHead` `<meta>` | **Overloaded / SSR Broken** | Stored inside `socials` JSONB in DB vs top-level locally; absent on SSR. |
+| `profile.meta_title` | `SettingsEditor` | `string \| undefined` | `cms-profile.meta_title` | `profiles.socials.meta_title` (JSONB) | `FrontendMain` `useHead` `<title>` | **Synced & SSR-Rendered (Phase 1.8)** | Stored inside `socials` JSONB in DB vs top-level locally; now rendered in initial SSR `<title>`. |
+| `profile.meta_description` | `SettingsEditor` | `string \| undefined` | `cms-profile.meta_description` | `profiles.socials.meta_description` (JSONB) | `FrontendMain` `useHead` `<meta>` | **Synced & SSR-Rendered (Phase 1.8)** | Stored inside `socials` JSONB in DB vs top-level locally; now rendered in initial SSR `<meta name="description">`. |
 | `profile.faviconUrl` | `SettingsEditor` + `AvatarUploader` | `string \| undefined` | `cms-profile.faviconUrl` | `profiles.socials.favicon_url` (JSONB) | `FrontendMain` `useHead` `<link rel="icon">` | **Overloaded / Broken Crop** | Stored inside `socials` JSONB; passed through 1024×1024 circular JPEG cropper! Fallback `/favicon.ico` 404s. |
 | `links[].id` | `LinksManager` (`new-<ts>` or UUID) | `string` | `cms-links[].id` | `links.id` (UUID) | `LinkCard` `:key` | **Synced** | Temp `new-*` IDs replaced on Supabase insert + refetch. |
 | `links[].title` | `LinkEditorItem` | `string` | `cms-links[].title` | `links.title` | `LinkCard` `<h3>` | **UI Bug** | `LinkEditorItem` L69 uses `className=` instead of `class=`. |
@@ -86,7 +89,7 @@
 
 1. **Unpublished Links Visibility *(Resolved Phase 0.2)***: Both local mode and Supabase mode now filter `is_active !== false` via `normalizeLinks` (`lib/dataNormalizer.ts`).
 2. **Storage Quota & Validation *(Improved Phase 0.2)***: `writeLocalStorageJson` catches `QuotaExceededError` and displays an error toast instead of reporting false success; `validateExternalUrl` and `validateImageFile` reject unsafe protocols and SVG uploads.
-3. **Non-Atomic Link Saving (`useProfileData` / `CmsMain`)**: `saveCmsData` still updates `profiles`, deletes removed links, then loops sequential `insert`/`update` calls per link. A mid-loop failure leaves partially mutated DB state.
+3. **Diffed & Batched Link Saving *(Improved Phase 1.8)***: `saveCmsData` now skips writes entirely on no-op saves (`0` requests), sends minimal changed `profiles` patches, batches deleted links (`.in('id', ...)`), batches inserted links (`.insert(...).select('id')` without refetch), and runs concurrent updates exclusively for dirty/reordered links (`1` DB request for a single-link edit). Individual PostgREST calls are still non-transactional across tables.
 
 ---
 

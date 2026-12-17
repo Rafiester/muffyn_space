@@ -1,7 +1,7 @@
 # Security & Architecture Audit (`SECURITY_AND_ARCHITECTURE.md`)
 
 > Defensive application security review and software architecture assessment for Muffyn Space.
-> **Phase 0.2 Update**: Application-level single-owner auth (`useCmsAuth`), strict `import.meta.dev` local mode isolation (`useAppMode`), URL/media validation (`lib/validation.ts`), `UserManager` removal, `/th3w3b4dm1n/**` `ssr: false`, and non-destructive SQL RLS preparation ([docs/migrations/phase-0.2-single-owner.sql](migrations/phase-0.2-single-owner.sql)) are complete locally. Remote Supabase execution and live owner provisioning remain pending prior to deployment.
+> **Phase 0.2 & Phase 1.8 Update**: Application-level single-owner auth (`useCmsAuth` with 5s handoff deduplication), strict `import.meta.dev` local mode isolation (`useAppMode`), URL/media validation (`lib/validation.ts`), `UserManager` removal, `/th3w3b4dm1n/**` `ssr: false` + `Cache-Control: private, no-store, no-cache, must-revalidate` + `X-Robots-Tag: noindex, nofollow`, anonymous cookie-free public SSR loader (`/api/public-profile` with fail-closed `no-store` errors and zero `owner_user_id` exposure), owner-authenticated `POST /api/revalidate` (server-only `NUXT_ISR_BYPASS_TOKEN`), request-safe server Supabase client (`lib/supabase.ts`), and non-destructive SQL migrations ([docs/migrations/phase-0.2-single-owner.sql](migrations/phase-0.2-single-owner.sql) & [docs/migrations/phase-1.8-performance-and-storage.sql](migrations/phase-1.8-performance-and-storage.sql)) are complete locally. Remote Supabase execution and live owner provisioning remain pending prior to deployment.
 
 ---
 
@@ -108,8 +108,8 @@
    - `migrateSocials` repeated verbatim in `FrontendMain` and `CmsMain`.
    - Inline delete confirmation modal repeated across `CmsMain`, `ProfileEditor`, and `SettingsEditor`.
 3. **Conflicting Local Type Definitions**: `Profile`, `LinkItem`, `SocialCard`, and `Theme` are redeclared inside 6+ `.vue` files and diverge (`CmsMain` & `ProfileEditor` omit `'electric'`; `ProfileEditor.socials` mismatches runtime).
-4. **No SSR Data Loading**: `FrontendMain` fetches data only inside `onMounted()`, blocking SSR benefits and SEO pre-rendering.
-5. **Non-Nuxt Env Configuration**: `lib/supabase.ts` bypasses Nuxt `runtimeConfig` and uses `VITE_*` / `NEXT_PUBLIC_*` lookups.
+4. **SSR Data Loading *(Resolved Phase 1.8)***: `FrontendMain` now loads public data via `useAsyncData` + anonymous `/api/public-profile` on SSR (with Vercel ISR `60s`, full SEO `<title>`/`<meta>`, and zero client-side Supabase SDK or Realtime WebSockets).
+5. **Nuxt Runtime Config *(Resolved Phase 0.2 / 1.8)***: `nuxt.config.ts` `runtimeConfig.public` and server-only `runtimeConfig.isrBypassToken` now manage all environment variables cleanly with legacy `VITE_*`/`NEXT_PUBLIC_*` fallback compatibility.
 
 ### 2.2 Recommended Extraction Boundaries for `CmsMain/index.vue` (Future Phase)
 

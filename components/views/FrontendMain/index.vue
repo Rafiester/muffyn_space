@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
-import type { RealtimeChannel } from '@supabase/supabase-js';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import ThemeToggle from '../../ui/ThemeToggle/index.vue';
 import LinkCard from '../../profile/LinkCard/index.vue';
 import ProfileHeader from '../../profile/ProfileHeader/index.vue';
 import ProfileFooter from '../../profile/ProfileFooter/index.vue';
-import { useProfileData } from '../../../composables/useProfileData';
+import { useAppMode } from '../../../composables/useAppMode';
 import { normalizeTheme } from '../../../lib/dataNormalizer';
 import {
+  getDefaultMockPublicPayload,
+  loadLocalPublicPayload,
+  type PublicSpacePayload,
+} from '../../../lib/localPublicLoader';
+import {
   ensurePublicFontLoaded,
+  getPublicFontFaceCss,
   getPublicFontFamilyCss,
+  getThemeDefaultFontStylesheet,
   normalizePublicFont,
 } from '../../../lib/publicFonts';
 import { isSafeImageSrc } from '../../../lib/validation';
@@ -22,33 +28,47 @@ import {
   type ThemeId,
 } from '../../../types/cms';
 
-const { mode, supabase, loadPublicData } = useProfileData();
+const mode = useAppMode();
 
-const theme = ref<ThemeId>('clean-light');
-const mounted = ref(false);
-const profile = ref<ProfileData | null>(null);
-const links = ref<LinkItem[]>([]);
-const customLogos = ref<MasterLogo[]>([]);
-const electricAccentColor = ref<string>('#6366f1');
-const loading = ref(true);
-const unavailable = ref(false);
-const error = ref<string | null>(null);
+const { data: asyncPayload, error: asyncError } = await useAsyncData<PublicSpacePayload>(
+  'public-profile',
+  async () => {
+    if (mode.isLocalMode) {
+      return getDefaultMockPublicPayload();
+    }
+    return await $fetch<PublicSpacePayload>('/api/public-profile');
+  },
+);
 
+const localOverride = ref<PublicSpacePayload | null>(null);
+const activePayload = computed<PublicSpacePayload | null>(() =>
+  mode.isLocalMode && localOverride.value ? localOverride.value : (asyncPayload.value ?? null),
+);
+
+const profile = computed<ProfileData | null>(() => activePayload.value?.profile ?? null);
+const links = computed<LinkItem[]>(() => activePayload.value?.links ?? []);
+const customLogos = computed<MasterLogo[]>(() => activePayload.value?.customLogos ?? []);
+const electricAccentColor = computed<string>(() => profile.value?.electricAccentColor || '#6366f1');
+
+const unavailable = computed(() => !mode.isLocalMode && (Boolean(asyncError.value) || !profile.value));
+const errorMessage = computed(() => {
+  if (!asyncError.value) return 'This space is not configured yet.';
+  return asyncError.value.statusMessage || asyncError.value.message || 'Public profile is currently unavailable.';
+});
+
+const defaultProfileTheme = computed<ThemeId>(() =>
+  normalizeTheme(profile.value?.active_theme, 'clean-light'),
+);
+const visitorThemeOverride = ref<ThemeId | null>(null);
+const theme = computed<ThemeId>(() => visitorThemeOverride.value || defaultProfileTheme.value);
 const isRetro = computed(() => theme.value === 'retro');
-const activeFontId = computed<PublicFontId>(() => normalizePublicFont(profile.value?.fontFamily));
 
-const applyPublicFont = (fontId: PublicFontId) => {
-  if (typeof document === 'undefined') return;
-  const cssFamily = getPublicFontFamilyCss(fontId);
-  if (fontId !== 'default' && cssFamily) {
-    ensurePublicFontLoaded(fontId);
-    document.documentElement.setAttribute('data-custom-font', fontId);
-    document.documentElement.style.setProperty('--public-font-family', cssFamily);
-  } else {
-    document.documentElement.removeAttribute('data-custom-font');
-    document.documentElement.style.removeProperty('--public-font-family');
-  }
-};
+const activeFontId = computed<PublicFontId>(() => normalizePublicFont(profile.value?.fontFamily));
+const activeFontCss = computed(() => getPublicFontFamilyCss(activeFontId.value));
+const activeFontFaceCss = computed(() => getPublicFontFaceCss(activeFontId.value));
+const themeFontStylesheet = computed(() =>
+  getThemeDefaultFontStylesheet(theme.value, activeFontId.value),
+);
 
 const pageTitle = computed(() => {
   const customTitle = profile.value?.meta_title || profile.value?.socials?.meta_title;
@@ -69,134 +89,110 @@ const faviconUrl = computed(() => {
   return candidate && isSafeImageSrc(candidate) ? candidate : '/favicon.ico';
 });
 
-useHead({
-  title: pageTitle,
-  meta: [
-    { name: 'description', content: pageDescription }
-  ],
-  link: [
-    { rel: 'icon', type: 'image/x-icon', href: faviconUrl }
-  ]
+useHead(() => {
+  const linksHead: Array<Record<string, string>> = [
+    { rel: 'icon', type: 'image/x-icon', href: faviconUrl.value },
+  ];
+
+  if (themeFontStylesheet.value) {
+    linksHead.push({ rel: 'stylesheet', href: themeFontStylesheet.value });
+  }
+
+  const stylesHead: Array<{ key: string; innerHTML: string }> = [];
+  if (activeFontFaceCss.value) {
+    stylesHead.push({
+      key: 'muffyn-public-font-ssr',
+      innerHTML: activeFontFaceCss.value,
+    });
+  }
+
+  const htmlAttrs: Record<string, string | undefined> = {
+    'data-theme': theme.value,
+    'data-custom-font': activeFontId.value !== 'default' ? activeFontId.value : undefined,
+    style:
+      activeFontId.value !== 'default' && activeFontCss.value
+        ? `--public-font-family: ${activeFontCss.value};`
+        : undefined,
+  };
+
+  return {
+    title: pageTitle.value,
+    htmlAttrs,
+    meta: [{ name: 'description', content: pageDescription.value }],
+    link: linksHead,
+    style: stylesHead,
+  };
 });
 
-const handleThemeChange = (newTheme: ThemeId) => {
-  theme.value = newTheme;
-  localStorage.setItem('user-theme', newTheme);
-  document.documentElement.setAttribute('data-theme', newTheme);
+const syncDocumentFontAndTheme = () => {
+  if (typeof document === 'undefined') return;
+  document.documentElement.setAttribute('data-theme', theme.value);
+  if (activeFontId.value !== 'default' && activeFontCss.value) {
+    ensurePublicFontLoaded(activeFontId.value);
+    document.documentElement.setAttribute('data-custom-font', activeFontId.value);
+    document.documentElement.style.setProperty('--public-font-family', activeFontCss.value);
+  } else {
+    document.documentElement.removeAttribute('data-custom-font');
+    document.documentElement.style.removeProperty('--public-font-family');
+  }
 };
 
-async function loadData() {
-  loading.value = true;
-  error.value = null;
-
-  const result = await loadPublicData();
-
-  if (result.source === 'unavailable') {
-    unavailable.value = true;
-    error.value = result.error || 'Public profile is currently unavailable.';
-    loading.value = false;
-    mounted.value = true;
-    return;
+const handleThemeChange = (newTheme: ThemeId) => {
+  visitorThemeOverride.value = newTheme;
+  if (typeof window !== 'undefined') {
+    localStorage.setItem('user-theme', newTheme);
   }
+  syncDocumentFontAndTheme();
+};
 
-  unavailable.value = false;
-  profile.value = result.profile;
-  links.value = result.links;
-  customLogos.value = result.customLogos;
-  if (result.profile.electricAccentColor) {
-    electricAccentColor.value = result.profile.electricAccentColor;
-  }
-  if (result.error) {
-    error.value = result.error;
-  }
-
-  const savedTheme = localStorage.getItem('user-theme') as ThemeId | null;
-  const targetTheme =
-    savedTheme && ALLOWED_THEMES.includes(savedTheme)
-      ? savedTheme
-      : normalizeTheme(result.profile.active_theme, 'clean-light');
-
-  theme.value = targetTheme;
-  document.documentElement.setAttribute('data-theme', targetTheme);
-  applyPublicFont(normalizePublicFont(result.profile.fontFamily));
-
-  loading.value = false;
-  mounted.value = true;
-}
-
-let profileChannel: RealtimeChannel | null = null;
-let linksChannel: RealtimeChannel | null = null;
+const refreshLocalStorage = () => {
+  if (!mode.isLocalMode) return;
+  localOverride.value = loadLocalPublicPayload();
+  syncDocumentFontAndTheme();
+};
 
 const handleStorageChange = (e: StorageEvent) => {
   if (
     mode.isLocalMode &&
     (e.key === 'cms-profile' || e.key === 'cms-links' || e.key === 'muffyn-master-logos')
   ) {
-    loadData();
+    refreshLocalStorage();
   }
 };
 
-onMounted(async () => {
-  const savedTheme = localStorage.getItem('user-theme') as ThemeId | null;
-  if (savedTheme && ALLOWED_THEMES.includes(savedTheme)) {
-    theme.value = savedTheme;
-  }
+watch([theme, activeFontId], () => {
+  syncDocumentFontAndTheme();
+});
 
-  await loadData();
-
+onMounted(() => {
   if (mode.isLocalMode) {
+    refreshLocalStorage();
     window.addEventListener('storage', handleStorageChange);
   }
 
-  if (mode.isSupabaseActive && supabase) {
-    profileChannel = supabase
-      .channel('public-profiles-changes')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'profiles' },
-        () => {
-          loadData();
-        }
-      )
-      .subscribe();
-
-    linksChannel = supabase
-      .channel('public-links-changes')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'links' },
-        () => {
-          loadData();
-        }
-      )
-      .subscribe();
+  const savedTheme = localStorage.getItem('user-theme') as ThemeId | null;
+  if (savedTheme && ALLOWED_THEMES.includes(savedTheme)) {
+    visitorThemeOverride.value = savedTheme;
   }
+
+  syncDocumentFontAndTheme();
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener('storage', handleStorageChange);
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('storage', handleStorageChange);
+  }
   if (typeof document !== 'undefined') {
     document.documentElement.removeAttribute('data-custom-font');
     document.documentElement.style.removeProperty('--public-font-family');
-  }
-  if (profileChannel && supabase) {
-    supabase.removeChannel(profileChannel);
-  }
-  if (linksChannel && supabase) {
-    supabase.removeChannel(linksChannel);
   }
 });
 </script>
 
 <template>
-  <div v-if="!mounted || loading" class="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center gap-4">
-    <div class="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-    <p class="text-xs font-bold uppercase tracking-widest text-slate-400 animate-pulse">Loading Experience...</p>
-  </div>
-
-  <div v-else-if="unavailable" class="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center px-6 text-center gap-3">
+  <div v-if="unavailable" class="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center px-6 text-center gap-3">
     <h1 class="text-lg font-bold text-slate-900">Profile Unavailable</h1>
-    <p class="text-sm text-slate-600 max-w-md">{{ error || 'This space is not configured yet.' }}</p>
+    <p class="text-sm text-slate-600 max-w-md">{{ errorMessage }}</p>
   </div>
 
   <div

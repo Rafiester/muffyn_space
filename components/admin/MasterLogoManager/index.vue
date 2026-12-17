@@ -215,8 +215,9 @@ const confirmDeleteLogo = () => {
       </div>
     </div>
 
-    <!-- Add / Edit Custom Logo Modal -->
-    <AdminMasterLogoDialog
+    <!-- Add / Edit Custom Logo Modal (Lazy-loaded on demand) -->
+    <LazyAdminMasterLogoDialog
+      v-if="dialogOpen"
       :open="dialogOpen"
       :logo="editingLogo"
       @save="handleSaveDialog"

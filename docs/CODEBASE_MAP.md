@@ -1,6 +1,6 @@
 # Codebase Map (`CODEBASE_MAP.md`)
 
-> Verified inventory of directory structure, routes, component hierarchy, dependencies, and data flow after Phase 0 cleanup.
+> Verified inventory of directory structure, routes, component hierarchy, dependencies, and data flow (updated through Phase 1.8).
 
 ---
 
@@ -27,7 +27,26 @@ muffyn_space/
 ├── data/
 │   └── mockData.json                 # Default offline profile ("Alex Rivera"), settings, 5 sample links
 ├── lib/
-│   └── supabase.ts                   # Manual Supabase client init via VITE_*/NEXT_PUBLIC_* env vars
+│   ├── dataNormalizer.ts             # Profile, link, theme, and socials normalization + localStorage helpers
+│   ├── localPublicLoader.ts          # Public payload loader for local dev & referenced custom logo pruning (0 Supabase SDK import)
+│   ├── logoRegistry.ts               # Centralized Master Logo registry (8 built-ins + custom logos + usage tracking)
+│   ├── publicFonts.ts                # Public font catalog, SSR @font-face builder, conditional theme Google Font URL
+│   ├── supabase.ts                   # Request-safe server client / single browser singleton Supabase client
+│   ├── supabaseMedia.ts              # Opt-in Supabase Storage uploader for avatars, favicons, and custom logos
+│   └── validation.ts                 # External URL protocol allowlist & raster image validation
+├── server/
+│   ├── utils/
+│   │   └── publicProfile.ts          # Anonymous cookie-free PostgREST public loader (1 embedded query + fallback)
+│   └── api/
+│       ├── public-profile.get.ts     # Public JSON endpoint with CDN cache headers (no-store on dev/errors)
+│       └── revalidate.post.ts        # Owner-authenticated on-demand Vercel ISR revalidation endpoint
+├── composables/
+│   ├── useAppMode.ts                 # Strict local dev vs production Supabase config & Storage bucket resolver
+│   ├── useCmsAuth.ts                 # Single-owner Supabase Auth + 5s handoff verifySession() deduplication
+│   ├── useCmsTheme.ts                # Independent CMS light/dark mode (`muffyn-cms-theme`)
+│   ├── useMasterLogos.ts             # Master Logo state & CRUD composable
+│   └── useProfileData.ts             # Concurrent explicit-column CMS load, useState cache, diffed/batched save
+├── .vercelignore                     # Excludes local AI skills, docs, GitHub workflows, and build artifacts from Vercel uploads
 ├── middleware/
 │   └── auth.ts                       # Named route middleware protecting /th3w3b4dm1n & /th3w3b4dm1n/login
 ├── pages/
@@ -75,9 +94,11 @@ muffyn_space/
 
 | Route | Page File | Middleware | View Component | Rendering Behavior |
 |---|---|---|---|---|
-| `/` | `pages/index.vue` | None | `components/views/FrontendMain/index.vue` | Prerendered / SSR renders loading spinner only; real content loads client-side in `onMounted()`. |
-| `/th3w3b4dm1n` | `pages/th3w3b4dm1n/index.vue` | `'auth'` (`middleware/auth.ts`) | `components/views/CmsMain/index.vue` | Checks `admin-access-token` cookie (non-empty & unexpired `exp`). Unauthenticated redirects to `/th3w3b4dm1n/login`. |
-| `/th3w3b4dm1n/login` | `pages/th3w3b4dm1n/login.vue` | `'auth'` (`middleware/auth.ts`) | `components/views/CmsLogin/index.vue` | Redirects to `/th3w3b4dm1n` if `admin-access-token` cookie exists and is not expired. |
+| `/` | `pages/index.vue` | None | `components/views/FrontendMain/index.vue` | Production SSR + Vercel ISR (`60s`, `allowQuery: []`) via `useAsyncData` -> `/api/public-profile` (0 client DB requests, 0 Supabase SDK); local dev hydrates `localStorage` overrides on mount. |
+| `/th3w3b4dm1n` | `pages/th3w3b4dm1n/index.vue` | `'auth'` (`middleware/auth.ts`) | `components/views/CmsMain/index.vue` | SPA (`ssr: false`), `Cache-Control: private, no-store, no-cache, must-revalidate`, `X-Robots-Tag: noindex, nofollow`. Protected via deduplicated `useCmsAuth().verifySession()`. |
+| `/th3w3b4dm1n/login` | `pages/th3w3b4dm1n/login.vue` | `'auth'` (`middleware/auth.ts`) | `components/views/CmsLogin/index.vue` | SPA (`ssr: false`), private `no-store` + `noindex, nofollow`. Redirects to `/th3w3b4dm1n` when an authorized session exists. |
+| `/api/public-profile` | `server/api/public-profile.get.ts` | None | Nitro API | Anonymous cookie-free PostgREST read (1 embedded query, explicit columns); `s-maxage=60, stale-while-revalidate=300` on 200 in prod, `no-store` on dev/errors. |
+| `/api/revalidate` | `server/api/revalidate.post.ts` | Owner Bearer JWT | Nitro API | Verifies owner JWT against Supabase `/auth/v1/user` + `NUXT_PUBLIC_OWNER_USER_ID`; triggers Vercel ISR bypass when server-only `NUXT_ISR_BYPASS_TOKEN` is set. |
 
 ---
 
@@ -137,10 +158,17 @@ app.vue (<NuxtPage />)
 ## 5. High-Level Data Flow
 
 ```text
-[Env Config: VITE_SUPABASE_* / NEXT_PUBLIC_SUPABASE_*]
-          │
-          ├── Missing OR local-bypass token ──> [data/mockData.json + localStorage (cms-profile, cms-links, cms-users)]
-          │                                       ▲ write/read
-          └── Configured & non-bypass ─────────> [Supabase: profiles, links, cms_users]
-                                                  ▲ write/read (direct client SDK, anon key + user JWT)
+[Production Public Route (/)]
+  Vercel Edge CDN (ISR 60s, allowQuery: [])
+    └── Nitro SSR useAsyncData -> GET /api/public-profile (anonymous cookie-free PostgREST)
+          └── 1 embedded query (profiles + active ordered links, explicit columns) -> prunes unused logos
+
+[Production CMS (/th3w3b4dm1n/**, ssr: false, private no-store)]
+  useCmsAuth (deduplicated verifySession) + useProfileData (concurrent explicit-column load + diffed/batched save)
+    ├── Supabase PostgREST (profiles, links)
+    ├── Optional Supabase Storage (muffyn-media via lib/supabaseMedia.ts)
+    └── Authenticated POST /api/revalidate (optional on-demand ISR invalidation)
+
+[Local Development (npm run dev, default)]
+  data/mockData.json + localStorage (cms-profile, cms-links, muffyn-master-logos, user-theme) — zero Supabase client
 ```
