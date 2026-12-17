@@ -1,0 +1,45 @@
+# Future Development & Revamp Roadmap (`REVAMP_ROADMAP.md`)
+
+> **Advisory Roadmap Only**: Every phase below is a prioritized **recommendation** derived from Phase 0 findings. No phase will start automatically—the owner selects priorities, timing, visual direction, and component scope.
+
+---
+
+## Recommended Phase Sequence
+
+### Phase 1 — Security, Auth & Database Foundations *(Recommended First Before Any Deployment)*
+- **Authentication & Security** ([AUD-01..05], [SEC-01..07]):
+  - Remove hardcoded `admin`/`admin` fallback and Autofill card from production builds (optionally gate demo mode behind `import.meta.dev`).
+  - Replace forged client JWTs (`generateRealJWT`) with verified Supabase Auth sessions (`HttpOnly` cookies or server-side verification) and add `supabase.auth.signOut()` on logout.
+  - Sanitize external URLs (`https:`, `http:`, `mailto:`) and validate uploaded image MIME/size across `ProfileEditor`, `SocialsEditor`, and `LinkEditorItem`.
+- **Database Consistency** ([AUD-03], [AUD-04]):
+  - Reconcile `docs/schema.sql` and `docs/supabase_setup.sql` into a single idempotent migration.
+  - Add missing `profiles.electric_accent_color` column, promote SEO/favicon out of `socials` JSONB (or standardize typed JSONB), resolve single-vs-multi-profile ownership, and tighten RLS policies to verified admin/owner checks.
+- **Tooling & Deployment Hygiene** ([AUD-10], [AUD-12], [AUD-15]):
+  - Add ESLint v9 `eslint.config.mjs`, install `vue-tsc` for `nuxi typecheck`, configure `routeRules` for `/th3w3b4dm1n/**` (`ssr: false` if static/hybrid), prune unused `@nuxtjs/supabase` / `@nuxtjs/tailwindcss` (or wire intentionally), and regenerate `package-lock.json` so `npm ci` passes.
+
+### Phase 2 — Core Architecture, SSR/SEO & Data Contract Fixes
+- **Data Contract & Bug Fixes** ([AUD-07], [AUD-08]):
+  - Filter `is_active !== false` links in local demo mode inside `FrontendMain`.
+  - Fix theme priority between `active_theme` (CMS) and `user-theme` (visitor preference).
+  - Fix `LinkEditorItem` `className` -> `class`, add preset icon selectors to `SocialsEditor` and `LinkEditorItem`, and stop passing favicons through the 1024×1024 JPEG avatar cropper.
+  - Parameterize `ProfileFooter` (`profile.name` / CMS setting) and `Sidebar` account card (`currentUserEmail` / `currentUserRole`).
+- **Maintainable Architecture**:
+  - Extract shared `types/`, `composables/` (`useAuthSession`, `useProfileData`, `useToast`), and `ConfirmModal` component; break up the 1,066-line `CmsMain/index.vue`.
+  - Move Supabase configuration to `nuxt.config.ts` `runtimeConfig.public` (`NUXT_PUBLIC_*`).
+- **SSR & SEO** ([AUD-06]):
+  - Load public profile/links via `useAsyncData` so SSR/static HTML emits real `<title>`, `<meta name="description">`, Open Graph tags, canonical URL, and profile DOM without spinner-first rendering.
+  - Ship a valid default favicon or remove broken `/favicon.ico` fallback; add `noindex, nofollow` on `/th3w3b4dm1n/**`.
+
+### Phase 3 — Skill Setup, Design Exploration & Theme Architecture *(Owner-Led Visual Direction)*
+- **Skill Installation & Configuration**: Owner installs chosen design/frontend/Nuxt skills separately and pairs them with references in [DESIGN_REFERENCES.md](DESIGN_REFERENCES.md).
+- **Design Exploration**: Owner reviews [DESIGN.md](../DESIGN.md) and [DESIGN_CRITIQUE.md](DESIGN_CRITIQUE.md) to pick direction for public profile and CMS surfaces (no pre-assumed aesthetics).
+- **Public Website & Theme Architecture** ([AUD-09], [AUD-13], [AUD-16]):
+  - Fix missing CSS variables (`--accent-gradient`, `--accent-bg`, `--accent-text`), decouple `dark:*` classes from OS dark mode, remove conflicting `font-sans` overrides, and align Google Fonts imports.
+  - Refactor theme system into semantic CSS tokens + preset definitions to enable future owner customization: custom colors, custom fonts, background images/gradients, button & border variants, layout widths, per-link appearance, and theme presets.
+- **Performance & Accessibility** ([AUD-13], [AUD-14]):
+  - Add `prefers-reduced-motion` and offscreen pause to `ElectricBorder`; migrate media uploads to Supabase Storage (with local demo fallback); replace mouse-only drag-and-drop with keyboard/touch accessible reorder controls; add `role="dialog"`, `Escape` handling, proper heading hierarchy (`<h1>` -> `<h2>`), and WCAG 2.2 AA contrast fixes.
+
+### Phase 4 — CMS Enhancements, Testing & Production Readiness
+- **CMS Improvements**: Dirty-state unsaved-changes guard, unified toast validation (replacing `alert()`), optional real analytics if desired by owner, and clean mobile/tablet editing ergonomics.
+- **Testing**: Add Vitest unit tests (data contract, `migrateSocials`, URL sanitization, auth guards) and Playwright E2E smoke tests covering `/`, `/th3w3b4dm1n/login`, and `/th3w3b4dm1n` across mobile/desktop viewports.
+- **Deployment Readiness**: End-to-end verification in a live Chrome browser and staging Supabase project prior to production release.
