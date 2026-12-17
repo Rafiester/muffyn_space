@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { validateImageFile } from '../../../lib/validation';
 import type { ProfileData } from '../../../types/cms';
 
 defineProps<{
@@ -13,23 +14,14 @@ const emit = defineEmits<{
 const selectedFile = ref<File | null>(null);
 const showCropper = ref(false);
 
-const handleFileInput = (e: Event) => {
+const handleFileInput = async (e: Event) => {
   const target = e.target as HTMLInputElement;
   const file = target.files?.[0];
   if (!file) return;
 
-  // Validation: PNG/JPG support only
-  const validTypes = ['image/png', 'image/jpeg', 'image/jpg'];
-  if (!validTypes.includes(file.type)) {
-    alert("Invalid format! Only PNG and JPG/JPEG files are supported.");
-    target.value = '';
-    return;
-  }
-
-  // Validation: Max limit 1MB
-  const maxLimit = 1 * 1024 * 1024; // 1MB
-  if (file.size > maxLimit) {
-    alert("File is too large! Maximum allowed size is 1MB.");
+  const check = await validateImageFile(file, { maxBytes: 1 * 1024 * 1024 });
+  if (!check.valid) {
+    alert(check.reason || 'Invalid image file.');
     target.value = '';
     return;
   }
@@ -78,7 +70,7 @@ const confirmRemoveAvatar = () => {
                 <span>Upload Profile Avatar</span>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp"
                   class="hidden"
                   @change="handleFileInput"
                 />

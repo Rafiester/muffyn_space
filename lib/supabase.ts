@@ -1,57 +1,34 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-interface BrowserEnvWindow extends Window {
-  __ENV__?: Record<string, string | undefined>;
-}
+let cachedClient: SupabaseClient | null = null;
+let cachedKey = '';
 
-const getEnvVar = (name: string): string => {
-  if (typeof window !== 'undefined') {
-    // Client-side environment check
-    const metaEnv = import.meta.env as Record<string, string | undefined>;
-    const winEnv = (window as BrowserEnvWindow).__ENV__;
-    return (
-      metaEnv?.[`VITE_${name}`] ||
-      metaEnv?.[`NEXT_PUBLIC_${name}`] ||
-      winEnv?.[name] ||
-      ''
-    );
+/**
+ * Returns a Supabase client only when Supabase mode is explicitly active
+ * (production, or development with NUXT_PUBLIC_DEV_USE_SUPABASE=true).
+ * Never initializes a client in default local development mode.
+ */
+export function getSupabaseClient(
+  supabaseUrl: string,
+  supabasePublishableKey: string,
+  isSupabaseActive: boolean,
+): SupabaseClient | null {
+  if (!isSupabaseActive || !supabaseUrl || !supabasePublishableKey) {
+    return null;
   }
-  // Server-side / build-time environment check
-  return (
-    process.env[`VITE_${name}`] ||
-    process.env[`NEXT_PUBLIC_${name}`] ||
-    ''
-  );
-};
 
-const supabaseUrl = getEnvVar('SUPABASE_URL');
-const supabaseAnonKey = getEnvVar('SUPABASE_ANON_KEY');
+  const cacheKey = `${supabaseUrl}::${supabasePublishableKey}`;
+  if (cachedClient && cachedKey === cacheKey) {
+    return cachedClient;
+  }
 
-export const hasSupabaseConfig = Boolean(
-  supabaseUrl &&
-  supabaseAnonKey &&
-  supabaseUrl !== 'YOUR_SUPABASE_URL' &&
-  supabaseAnonKey !== 'YOUR_SUPABASE_ANON_KEY' &&
-  supabaseUrl !== 'undefined' &&
-  supabaseAnonKey !== 'undefined' &&
-  supabaseUrl !== 'null' &&
-  supabaseAnonKey !== 'null'
-);
-
-if (typeof window !== 'undefined') {
-  console.log("Supabase Config Diagnostics:", {
-    urlPresent: !!supabaseUrl,
-    urlValueStart: supabaseUrl ? supabaseUrl.substring(0, 12) + "..." : "none",
-    keyPresent: !!supabaseAnonKey,
-    keyLength: supabaseAnonKey ? supabaseAnonKey.length : 0,
-    hasConfig: hasSupabaseConfig
+  cachedClient = createClient(supabaseUrl, supabasePublishableKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+    },
   });
+  cachedKey = cacheKey;
+  return cachedClient;
 }
-
-export const supabase: SupabaseClient | null = hasSupabaseConfig
-  ? createClient(supabaseUrl, supabaseAnonKey, {
-      auth: {
-        persistSession: false
-      }
-    })
-  : null;

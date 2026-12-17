@@ -9,7 +9,11 @@
 ### Phase 0.1 — Development Foundation & Tooling *(Completed)*
 - Stabilized `package-lock.json` (`npm ci` passing), removed redundant `@nuxtjs/supabase`, `@nuxtjs/tailwindcss`, and `vite` packages, applied compatible `npm audit fix` patches (`0` production advisories), configured ESLint 9 (`eslint.config.mjs`) and `vue-tsc` (`npm run typecheck`), and extracted shared `types/cms.ts`.
 
-### Phase 0.2 / Phase 1 — Security, Auth & Database Foundations *(Recommended Next)*
+### Phase 0.2 — Single-Owner Auth, Local Isolation & SQL Migration Prep *(Completed Locally)*
+- Isolated `npm run dev` local browser mode (`useAppMode`, `useProfileData`, `useCmsAuth`) from production Supabase mode (`runtimeConfig.public`, `.env.example`, fail-closed when missing config/owner UUID).
+- Removed production `admin`/`admin` bypass, fake `btoa` JWTs, `UserManager`, and client-side `cms_users` auto-promotion; added URL protocol (`https:`, `http:`, `mailto:`, `tel:`) and raster image/SVG-blocking validation (`lib/validation.ts`); configured `/th3w3b4dm1n/**` `ssr: false`; prepared non-destructive single-owner migration & RLS in [docs/migrations/phase-0.2-single-owner.sql](migrations/phase-0.2-single-owner.sql) (pending remote execution).
+
+### Phase 1 / Phase 2 — Remote DB Provisioning, SSR/SEO & Architecture Refinements *(Pending Owner Direction)*
 - **Authentication & Security** ([AUD-01..05], [SEC-01..07]):
   - Remove hardcoded `admin`/`admin` fallback and Autofill card from production builds (optionally gate demo mode behind `import.meta.dev`).
   - Replace forged client JWTs (`generateRealJWT`) with verified Supabase Auth sessions (`HttpOnly` cookies or server-side verification) and add `supabase.auth.signOut()` on logout.

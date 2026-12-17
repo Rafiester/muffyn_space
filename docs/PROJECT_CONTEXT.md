@@ -21,13 +21,12 @@
   - Dynamic SEO title/description and favicon `<head>` binding.
   - Real-time updates across tabs (`storage` event in local mode) and Supabase Realtime channel subscriptions when configured.
 - **Admin CMS (`/th3w3b4dm1n` & `/th3w3b4dm1n/login`)**:
-  - Login view supporting Supabase Auth email/password sign-in plus local demo credentials (`admin` / `admin`).
+  - Single-owner login: development-only local demo session (`npm run dev`), or verified Supabase Auth matching `NUXT_PUBLIC_OWNER_USER_ID` in production (public registration and multi-user role management disabled).
   - Dashboard overview with link count KPIs and local browser login history log.
   - Profile editor (name, title, bio, 1024×1024 canvas avatar cropper/uploader, preview, remove).
-  - Social icon cards editor (`card1`–`card4` URLs + custom image upload).
-  - Link manager (create, edit, publish/unpublish, feature toggle, drag-and-drop reorder, custom icon upload, delete confirmation).
+  - Social icon cards editor (`card1`–`card4` URLs + validated custom raster image upload).
+  - Link manager (create, edit, publish/unpublish, feature toggle, drag-and-drop reorder, validated custom icon upload, delete confirmation).
   - Settings editor (experience theme selector, electric accent palette + hue slider, SEO meta title/description, favicon upload/crop).
-  - User role management table (`Super Admin` / `Admin` records in `cms_users` or `localStorage`).
 - **Dual Persistence**: Works completely offline/locally using `data/mockData.json` + browser `localStorage`, or remotely with Supabase (`profiles`, `links`, `cms_users`).
 
 ## 3. Naming Inconsistencies Documented (Not Renamed in Phase 0)

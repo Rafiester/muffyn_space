@@ -68,10 +68,9 @@ The codebase mixes incompatible assumptions:
 
 ---
 
-## 4. Recommended Future Reconciliation (Pending Owner Approval)
+## 4. Phase 0.2 Reconciliation Status *(Prepared Locally; Pending Remote Execution)*
 
-1. Retire `docs/schema.sql` as obsolete and establish one idempotent migration directory (e.g., `supabase/migrations/`) as the single source of truth.
-2. Add `electric_accent_color TEXT DEFAULT '#6366f1'`, explicit `meta_title`, `meta_description`, `favicon_url` columns (or cleanly typed JSONB), and `updated_at` triggers.
-3. Align `profiles` ownership (`owner_id UUID REFERENCES auth.users(id)`) or enforce a single-profile model explicitly with `ORDER BY` / deterministic lookup.
-4. Restrict RLS so only verified admins in `cms_users` (linked to `auth.uid()`) can write `profiles`/`links`, and only `Super Admin` can mutate `cms_users`.
-5. Keep `docs/schema.sql` and `docs/supabase_setup.sql` untouched until the owner approves the consolidated migration plan.
+- A non-destructive, idempotent migration script has been prepared at [docs/migrations/phase-0.2-single-owner.sql](migrations/phase-0.2-single-owner.sql) (preserving existing tables, rows, and dummy profile UUID `a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11`).
+- It adds missing columns (`profiles.title`, `profiles.electric_accent_color`, `profiles.socials`, `profiles.owner_user_id`, timestamps, and `links` fields), normalizes `'minimalist'` -> `'clean-light'`, attaches `updated_at` triggers, revokes excess privileges, locks down `cms_users`, and applies restrictive single-owner RLS policies (`owner_user_id = auth.uid()`).
+- Application code now queries `profiles` deterministically by `NUXT_PUBLIC_PUBLIC_PROFILE_ID` (`eq('id', publicProfileId)`) rather than arbitrary `.limit(1).single()`.
+- **Remote Status**: This SQL migration has **not** been executed or verified against any remote Supabase database yet; owner provisioning (`UPDATE public.profiles SET owner_user_id = '<UUID>'`) is required before public deployment.

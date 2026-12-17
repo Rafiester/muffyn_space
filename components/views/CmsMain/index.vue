@@ -1,22 +1,16 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
-import profileData from '../../../data/mockData.json';
-import { supabase, hasSupabaseConfig } from '../../../lib/supabase';
-import type { CmsSettings, LinkItem, ProfileData, SocialsMap, ThemeId, UserRole } from '../../../types/cms';
-
-type TabType = 'dashboard' | 'home' | 'about' | 'settings' | 'users';
-
-interface DbLinkItem {
-  id: string;
-  title: string;
-  description?: string;
-  url: string;
-  icon_name?: string;
-  featured?: boolean;
-  is_active?: boolean;
-}
+import type { Subscription } from '@supabase/supabase-js';
+import { useCmsAuth } from '../../../composables/useCmsAuth';
+import { useProfileData } from '../../../composables/useProfileData';
+import { normalizeProfile } from '../../../lib/dataNormalizer';
+import { isSafeImageSrc } from '../../../lib/validation';
+import type { AdminTabType, CmsSettings, LinkItem, LoginHistoryEntry, ProfileData, SocialsMap } from '../../../types/cms';
 
 const router = useRouter();
+const { mode, supabase, verifySession, signOut } = useCmsAuth();
+const { loadCmsData: fetchCmsData, saveCmsData } = useProfileData();
+
 const mounted = ref(false);
 const loading = ref(true);
 const saving = ref(false);
@@ -24,50 +18,14 @@ const toast = ref<{ message: string; type: 'success' | 'error' } | null>(null);
 const mobileSidebarOpen = ref(false);
 
 // Tab State
-const activeTab = ref<TabType>('dashboard');
-
-interface LegacySocialsShape {
-  github?: string;
-  twitter?: string;
-  linkedin?: string;
-  email?: string;
-  meta_title?: string | null;
-  meta_description?: string | null;
-  favicon_url?: string | null;
-  card1?: unknown;
-  card2?: unknown;
-}
-
-const migrateSocials = (rawSocials: (SocialsMap & LegacySocialsShape) | null | undefined): SocialsMap => {
-  if (!rawSocials) return profileData.profile.socials;
-  if (rawSocials.card1 || rawSocials.card2 || typeof rawSocials.github === 'undefined') {
-    return rawSocials;
-  }
-  return {
-    card1: { url: rawSocials.github || '', icon: 'github' },
-    card2: { url: rawSocials.twitter || '', icon: 'twitter' },
-    card3: { url: rawSocials.linkedin || '', icon: 'linkedin' },
-    card4: { url: rawSocials.email || '', icon: 'email' },
-    meta_title: rawSocials.meta_title,
-    meta_description: rawSocials.meta_description
-  };
-};
+const activeTab = ref<AdminTabType>('dashboard');
 
 // Profile State
-const profile = ref<ProfileData>({
-  name: '',
-  title: '',
-  bio: '',
-  avatar: '',
-  active_theme: 'clean-light',
-  meta_title: '',
-  meta_description: '',
-  electricAccentColor: '',
-  socials: migrateSocials(null)
-});
+const profile = ref<ProfileData>(normalizeProfile(null));
 
 const faviconUrl = computed(() => {
-  return profile.value?.faviconUrl || profile.value?.avatar || '/favicon.ico';
+  const candidate = profile.value?.faviconUrl || profile.value?.avatar;
+  return candidate && isSafeImageSrc(candidate) ? candidate : '/favicon.ico';
 });
 
 useHead({
@@ -82,6 +40,10 @@ useHead({
     {
       name: 'theme-color',
       content: '#1e1d23'
+    },
+    {
+      name: 'robots',
+      content: 'noindex, nofollow'
     }
   ],
   link: [
@@ -97,9 +59,7 @@ const totalLinksCount = computed(() => links.value.length);
 const activeLinksCount = computed(() => links.value.filter(l => l.is_active !== false).length);
 
 const currentUserEmail = ref<string | null>(null);
-const currentUserRole = ref<UserRole>('Admin');
-const lastLoginTime = ref<string | null>(null);
-const loginHistory = ref<{ role: string; email: string; timestamp: string }[]>([]);
+const loginHistory = ref<LoginHistoryEntry[]>([]);
 
 const formatSessionTimeOnly = (isoString: string) => {
   try {
@@ -141,355 +101,49 @@ const showToast = (message: string, type: 'success' | 'error') => {
   }, 3000);
 };
 
-const getCookie = (name: string): string | null => {
-  if (typeof window === 'undefined') return null;
-  const matches = document.cookie.match(new RegExp(
-    "(?:^|; )" + name.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1') + "=([^;]*)"
-  ));
-  return matches ? decodeURIComponent(matches[1]) : null;
-};
-
-const deleteCookie = (name: string) => {
-  if (typeof window !== 'undefined') {
-    document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax; Secure`;
-  }
-};
-
-const safeBase64UrlDecode = (str: string): { exp?: number; sub?: string } => {
-  let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
-  while (base64.length % 4) {
-    base64 += '=';
-  }
-  if (typeof atob === 'function') {
-    return JSON.parse(atob(base64)) as { exp?: number; sub?: string };
-  } else if (typeof Buffer !== 'undefined') {
-    return JSON.parse(Buffer.from(base64, 'base64').toString('utf-8')) as { exp?: number; sub?: string };
-  }
-  throw new Error("Base64 decoding not supported in this environment");
-};
-
-const isTokenExpired = (token: string | null): boolean => {
-  if (!token) return true;
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return true;
-    const decoded = safeBase64UrlDecode(parts[1]);
-    if (decoded.exp) {
-      const now = Math.floor(Date.now() / 1000);
-      return decoded.exp < now;
-    }
-    return false;
-  } catch (_e) {
-    return true;
-  }
-};
-
-const checkLocalBypass = (token: string | null): boolean => {
-  if (!token) return false;
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return false;
-    const decoded = safeBase64UrlDecode(parts[1]);
-    return decoded.sub === 'local-admin-uid-12345';
-  } catch (_e) {
-    return false;
-  }
-};
-
-let expiryCheckInterval: ReturnType<typeof setInterval> | null = null;
+let authSubscription: Subscription | null = null;
 
 // Authentication & Initial Load
 onMounted(async () => {
   if (typeof window !== 'undefined') {
-    lastLoginTime.value = localStorage.getItem('cms-prev-login');
     const savedHistory = localStorage.getItem('cms-login-history');
     if (savedHistory) {
-      loginHistory.value = JSON.parse(savedHistory);
-    } else {
-      loginHistory.value = [
-        { role: 'Super Admin', email: 'superadmin@example.com', timestamp: new Date().toISOString() }
-      ];
+      try {
+        const parsed = JSON.parse(savedHistory);
+        loginHistory.value = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        loginHistory.value = [];
+      }
     }
   }
 
-  const accessToken = getCookie('admin-access-token');
-  const isAuthed = !!accessToken && !isTokenExpired(accessToken);
-  if (!isAuthed) {
-    handleLogout();
+  const session = await verifySession();
+  if (!session.authenticated) {
+    await handleLogout();
     return;
   }
+  currentUserEmail.value = session.email;
 
-  // Set up periodic interval check to detect token removal or expiration in real-time
-  expiryCheckInterval = setInterval(() => {
-    const currentToken = getCookie('admin-access-token');
-    if (isTokenExpired(currentToken)) {
-      showToast('Session expired. Redirecting to login...', 'error');
-      setTimeout(() => {
-        handleLogout();
-      }, 1500);
-    }
-  }, 5000);
-
-  if (hasSupabaseConfig && supabase) {
-    const accessToken = getCookie('admin-access-token');
-    const refreshToken = getCookie('admin-refresh-token');
-    const isLocalBypass = checkLocalBypass(accessToken);
-    if (accessToken && refreshToken && !isLocalBypass) {
-      try {
-        const { error: sessionErr } = await supabase.auth.setSession({
-          access_token: accessToken,
-          refresh_token: refreshToken
-        });
-        if (sessionErr) {
-          console.warn("Supabase session restore failed:", sessionErr.message);
-          // If the JWT token signature is invalid, clear cookies and redirect to login
-          if (sessionErr.message.includes("JWT") || sessionErr.message.includes("signature") || sessionErr.message.includes("invalid")) {
-            deleteCookie('admin-access-token');
-            deleteCookie('admin-refresh-token');
-            router.push('/th3w3b4dm1n/login');
-            return;
-          }
-        }
-      } catch (e: unknown) {
-        console.error("Error setting Supabase session on mount:", e);
+  if (!mode.isLocalMode && supabase) {
+    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'SIGNED_OUT' || !nextSession) {
+        router.push('/th3w3b4dm1n/login');
       }
-    }
+    });
+    authSubscription = data.subscription;
   }
 
-  async function loadCMSData() {
-    const accessToken = getCookie('admin-access-token');
-    const isLocalBypass = checkLocalBypass(accessToken);
+  const result = await fetchCmsData();
+  profile.value = result.profile;
+  links.value = result.links;
+  profileId.value = result.profileId;
 
-    if (!hasSupabaseConfig || !supabase || isLocalBypass) {
-      currentUserEmail.value = 'superadmin@example.com';
-      currentUserRole.value = 'Super Admin';
-      console.log("Supabase not active or local bypass session. Loading editable local state.");
-      const localProfile = localStorage.getItem('cms-profile');
-      const localLinks = localStorage.getItem('cms-links');
-
-      if (localProfile) {
-        const parsed = JSON.parse(localProfile);
-        profile.value = {
-          name: parsed.name || '',
-          title: parsed.title || '',
-          bio: parsed.bio || '',
-          avatar: parsed.avatar || '',
-          active_theme: parsed.active_theme || parsed.activeTheme || 'clean-light',
-          meta_title: parsed.meta_title || '',
-          meta_description: parsed.meta_description || '',
-          electricAccentColor: parsed.electricAccentColor || undefined,
-          faviconUrl: parsed.faviconUrl || '',
-          socials: migrateSocials(parsed.socials)
-        };
-      } else {
-        profile.value = {
-          ...profileData.profile,
-          active_theme: 'clean-light',
-          meta_title: '',
-          meta_description: '',
-          electricAccentColor: profileData.settings?.electricAccentColor || undefined,
-          faviconUrl: '',
-          socials: migrateSocials(profileData.profile.socials)
-        } as ProfileData;
-      }
-
-      if (localLinks) {
-        links.value = JSON.parse(localLinks);
-      } else {
-        links.value = profileData.links.map(l => ({ ...l, is_active: true }));
-      }
-      loading.value = false;
-      mounted.value = true;
-      return;
-    }
-
-    try {
-      // 1. Fetch authenticated user details and their CMS Role
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user && user.email) {
-        currentUserEmail.value = user.email;
-        const { data: userData } = await supabase
-          .from('cms_users')
-          .select('role')
-          .eq('email', user.email.toLowerCase().trim())
-          .maybeSingle();
-
-        if (userData) {
-          currentUserRole.value = userData.role as 'Super Admin' | 'Admin';
-        } else {
-          // If no users exist, promote the first logged-in user to Super Admin
-          const { count } = await supabase
-            .from('cms_users')
-            .select('*', { count: 'exact', head: true });
-
-          if (count === 0) {
-            currentUserRole.value = 'Super Admin';
-            await supabase.from('cms_users').insert({
-              email: user.email.toLowerCase().trim(),
-              role: 'Super Admin'
-            });
-          } else {
-            currentUserRole.value = 'Admin';
-          }
-        }
-      }
-
-      interface DbProfileRow {
-        id: string;
-        display_name?: string;
-        title?: string;
-        bio?: string;
-        avatar_url?: string;
-        active_theme?: ThemeId;
-        electric_accent_color?: string;
-        socials?: SocialsMap & LegacySocialsShape;
-      }
-      let dbProfile: DbProfileRow | null = null;
-      const { data, error: profileErr } = await supabase
-        .from('profiles')
-        .select('*')
-        .maybeSingle();
-
-      if (profileErr) {
-        throw profileErr;
-      }
-
-      if (!data) {
-        // Query returned no rows. Auto-create a profile row for the authenticated user.
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
-          console.log("No profile row found on load. Creating default profile row for:", user.id);
-          const { error: insertErr } = await supabase
-            .from('profiles')
-            .insert({
-              id: user.id,
-              display_name: 'New User',
-              title: 'Creative Technologist',
-              bio: '',
-              avatar_url: ''
-            });
-          if (insertErr) throw insertErr;
-
-          // Re-fetch the newly created profile
-          const { data: reFetchedProfile, error: fetchErr } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', user.id)
-            .single();
-
-          if (fetchErr) throw fetchErr;
-          dbProfile = reFetchedProfile;
-        } else {
-          throw new Error("No active user session found to create profile.");
-        }
-      } else {
-        dbProfile = data;
-      }
-
-      if (dbProfile) {
-        profileId.value = dbProfile.id;
-        const rawSocials = dbProfile.socials || {};
-        profile.value = {
-          name: dbProfile.display_name || '',
-          title: dbProfile.title || '',
-          bio: dbProfile.bio || '',
-          avatar: dbProfile.avatar_url || '',
-          active_theme: dbProfile.active_theme || 'clean-light',
-          meta_title: rawSocials.meta_title || '',
-          meta_description: rawSocials.meta_description || '',
-          electricAccentColor: dbProfile.electric_accent_color || profileData.settings?.electricAccentColor || undefined,
-          faviconUrl: rawSocials.favicon_url || '',
-          socials: migrateSocials(rawSocials)
-        };
-
-        const { data: dbLinks, error: linksErr } = await supabase
-          .from('links')
-          .select('*')
-          .eq('profile_id', dbProfile.id)
-          .order('sort_order', { ascending: true });
-
-        if (linksErr) throw linksErr;
-
-        if (dbLinks) {
-          links.value = (dbLinks as DbLinkItem[]).map(link => ({
-            id: link.id,
-            title: link.title || '',
-            description: link.description || '',
-            url: link.url || '',
-            icon: link.icon_name || 'globe',
-            featured: link.featured || false,
-            is_active: link.is_active !== false
-          }));
-        }
-      }
-    } catch (err: unknown) {
-      console.error("Supabase load error detail:", err);
-      const errObj = (typeof err === 'object' && err !== null ? err : {}) as Record<string, unknown>;
-      let errMsg = 'Unknown error';
-      if (err) {
-        if (typeof err === 'string') {
-          errMsg = err;
-        } else if (typeof errObj.message === 'string') {
-          errMsg = errObj.message;
-          if (errObj.details) errMsg += ` (${String(errObj.details)})`;
-        } else if (typeof errObj.error_description === 'string') {
-          errMsg = errObj.error_description;
-        } else {
-          try {
-            const keys = Object.keys(errObj);
-            if (keys.length > 0) {
-              errMsg = keys.map(k => `${k}: ${typeof errObj[k] === 'object' ? JSON.stringify(errObj[k]) : String(errObj[k])}`).join(', ');
-            } else {
-              errMsg = String(err);
-            }
-          } catch (_e) {
-            errMsg = String(err);
-          }
-        }
-      }
-      showToast(`Failed loading Supabase data: ${errMsg}`, 'error');
-      
-      const localProfile = localStorage.getItem('cms-profile');
-      const localLinks = localStorage.getItem('cms-links');
-
-      if (localProfile) {
-        const parsed = JSON.parse(localProfile);
-        profile.value = {
-          name: parsed.name || '',
-          title: parsed.title || '',
-          bio: parsed.bio || '',
-          avatar: parsed.avatar || '',
-          active_theme: parsed.active_theme || parsed.activeTheme || 'clean-light',
-          meta_title: parsed.meta_title || '',
-          meta_description: parsed.meta_description || '',
-          electricAccentColor: parsed.electricAccentColor || undefined,
-          faviconUrl: parsed.faviconUrl || '',
-          socials: migrateSocials(parsed.socials)
-        };
-      } else {
-        profile.value = {
-          ...profileData.profile,
-          active_theme: 'clean-light',
-          meta_title: '',
-          meta_description: '',
-          electricAccentColor: profileData.settings?.electricAccentColor || undefined,
-          faviconUrl: '',
-          socials: migrateSocials(profileData.profile.socials)
-        } as ProfileData;
-      }
-
-      if (localLinks) {
-        links.value = JSON.parse(localLinks);
-      } else {
-        links.value = profileData.links.map(l => ({ ...l, is_active: true }));
-      }
-    } finally {
-      loading.value = false;
-      mounted.value = true;
-    }
+  if (result.error) {
+    showToast(result.error, 'error');
   }
 
-  loadCMSData();
+  loading.value = false;
+  mounted.value = true;
 });
 
 // Handle updates to profile fields
@@ -562,188 +216,36 @@ const executeDeleteLink = () => {
 // Save changes to database or local state
 const saveAllChanges = async () => {
   saving.value = true;
-  
-  const accessToken = getCookie('admin-access-token');
-  const isLocalBypass = checkLocalBypass(accessToken);
-
-  // If Supabase is active but no profile ID is loaded, attempt to resolve or create it dynamically using the authenticated user session
-  if (hasSupabaseConfig && supabase && !isLocalBypass && !profileId.value) {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        profileId.value = user.id;
-        
-        // Ensure profile row exists in the database
-        const { data: existingProfile, error: checkErr } = await supabase
-          .from('profiles')
-          .select('id')
-          .eq('id', user.id)
-          .maybeSingle();
-          
-        if (!checkErr && !existingProfile) {
-          console.log("No profile row found in DB for user. Creating default profile row.");
-          const { error: insertErr } = await supabase
-            .from('profiles')
-            .insert({
-              id: user.id,
-              display_name: profile.value.name || 'New User',
-              title: profile.value.title || 'Creative Technologist',
-              bio: profile.value.bio || '',
-              avatar_url: profile.value.avatar || ''
-            });
-          if (insertErr) throw insertErr;
-        }
-      }
-    } catch (e: unknown) {
-      console.error("Failed to dynamically load or create profile ID:", e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  if (!hasSupabaseConfig || !supabase || isLocalBypass || !profileId.value) {
-    console.log("Supabase not active or local bypass session. Saving to localStorage.");
-    localStorage.setItem('cms-profile', JSON.stringify(profile.value));
-    localStorage.setItem('cms-links', JSON.stringify(links.value));
-    showToast('Offline Changes Saved Successfully!', 'success');
-    saving.value = false;
-    return;
-  }
 
   try {
-    if (!profileId.value) throw new Error("No active profile ID loaded.");
-
-    const updatedSocials = {
-      ...profile.value.socials,
-      meta_title: profile.value.meta_title || null,
-      meta_description: profile.value.meta_description || null,
-      favicon_url: profile.value.faviconUrl || null
-    };
-
-    const { error: profileUpdateErr } = await supabase
-      .from('profiles')
-      .update({
-        display_name: profile.value.name,
-        title: profile.value.title,
-        bio: profile.value.bio,
-        avatar_url: profile.value.avatar,
-        active_theme: profile.value.active_theme,
-        electric_accent_color: profile.value.electricAccentColor || null,
-        socials: updatedSocials
-      })
-      .eq('id', profileId.value);
-
-    if (profileUpdateErr) throw profileUpdateErr;
-
-    const { data: dbLinks, error: fetchErr } = await supabase
-      .from('links')
-      .select('id')
-      .eq('profile_id', profileId.value);
-
-    if (fetchErr) throw fetchErr;
-
-    const dbLinkIds = dbLinks?.map(l => l.id) || [];
-    const currentLinkIds = links.value.map(l => l.id).filter(id => !id.startsWith('new-'));
-    const idsToDelete = dbLinkIds.filter(id => !currentLinkIds.includes(id));
-
-    if (idsToDelete.length > 0) {
-      const { error: deleteErr } = await supabase
-        .from('links')
-        .delete()
-        .in('id', idsToDelete);
-
-      if (deleteErr) throw deleteErr;
+    const result = await saveCmsData(profile.value, links.value, profileId.value);
+    if (!result.ok) {
+      showToast(result.error || 'Failed to save changes.', 'error');
+      return;
     }
 
-    for (let i = 0; i < links.value.length; i++) {
-      const link = links.value[i];
-      const payload = {
-        profile_id: profileId.value,
-        title: link.title,
-        description: link.description || null,
-        url: link.url,
-        icon_name: link.icon,
-        featured: link.featured,
-        is_active: link.is_active !== false,
-        sort_order: i
-      };
-
-      if (link.id.startsWith('new-')) {
-        const { error: insertErr } = await supabase
-          .from('links')
-          .insert(payload);
-        if (insertErr) throw insertErr;
-      } else {
-        const { error: updateErr } = await supabase
-          .from('links')
-          .update(payload)
-          .eq('id', link.id);
-        if (updateErr) throw updateErr;
-      }
+    if (result.links) {
+      links.value = result.links;
     }
 
-    showToast('All CMS Changes Published Successfully!', 'success');
-
-    const { data: refreshedLinks, error: refreshErr } = await supabase
-      .from('links')
-      .select('*')
-      .eq('profile_id', profileId.value)
-      .order('sort_order', { ascending: true });
-
-    if (!refreshErr && refreshedLinks) {
-      links.value = (refreshedLinks as DbLinkItem[]).map(link => ({
-        id: link.id,
-        title: link.title || '',
-        description: link.description || '',
-        url: link.url || '',
-        icon: link.icon_name || 'globe',
-        featured: link.featured || false,
-        is_active: link.is_active !== false
-      }));
-    }
-  } catch (err: unknown) {
-    console.error("Supabase save error detail:", err);
-    const errObj = (typeof err === 'object' && err !== null ? err : {}) as Record<string, unknown>;
-    let errMsg = 'Unknown error';
-    if (err) {
-      if (typeof err === 'string') {
-        errMsg = err;
-      } else if (typeof errObj.message === 'string') {
-        errMsg = errObj.message;
-        if (errObj.details) errMsg += ` (${String(errObj.details)})`;
-      } else if (typeof errObj.error_description === 'string') {
-        errMsg = errObj.error_description;
-      } else {
-        try {
-          const keys = Object.keys(errObj);
-          if (keys.length > 0) {
-            errMsg = keys.map(k => `${k}: ${typeof errObj[k] === 'object' ? JSON.stringify(errObj[k]) : String(errObj[k])}`).join(', ');
-          } else {
-            errMsg = String(err);
-          }
-        } catch (_e) {
-          errMsg = String(err);
-        }
-      }
-    }
-    showToast(`Failed to publish changes: ${errMsg}`, 'error');
+    showToast(
+      mode.isLocalMode
+        ? 'Offline Changes Saved Successfully!'
+        : 'All CMS Changes Published Successfully!',
+      'success'
+    );
   } finally {
     saving.value = false;
   }
 };
 
-const handleLogout = () => {
-  if (expiryCheckInterval) {
-    clearInterval(expiryCheckInterval);
-  }
-  localStorage.removeItem('admin-session');
-  deleteCookie('admin-access-token');
-  deleteCookie('admin-refresh-token');
-  router.push('/th3w3b4dm1n/login');
+const handleLogout = async () => {
+  await signOut();
+  await router.push('/th3w3b4dm1n/login');
 };
 
 onBeforeUnmount(() => {
-  if (expiryCheckInterval) {
-    clearInterval(expiryCheckInterval);
-  }
+  authSubscription?.unsubscribe();
 });
 </script>
 
@@ -809,7 +311,7 @@ onBeforeUnmount(() => {
     <AdminSidebar
       :activeTab="activeTab"
       :mobileOpen="mobileSidebarOpen"
-      :currentUserRole="currentUserRole"
+      :ownerEmail="currentUserEmail"
       @tabSelect="(tab) => { activeTab = tab; mobileSidebarOpen = false; }"
       @logout="handleLogout"
       @close="mobileSidebarOpen = false"
@@ -833,7 +335,6 @@ onBeforeUnmount(() => {
           <span v-else-if="activeTab === 'about'">About me</span>
           <span v-else-if="activeTab === 'home'">Items</span>
           <span v-else-if="activeTab === 'settings'">Settings</span>
-          <span v-else-if="activeTab === 'users'">Users</span>
         </span>
         <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#c94a44] to-[#8b2e2a] flex items-center justify-center font-bold text-white text-xs select-none">
           A
@@ -851,14 +352,12 @@ onBeforeUnmount(() => {
               <span v-else-if="activeTab === 'about'">About me</span>
               <span v-else-if="activeTab === 'home'">Items</span>
               <span v-else-if="activeTab === 'settings'">Settings</span>
-              <span v-else-if="activeTab === 'users'">Users</span>
             </h2>
             <p class="text-sm !text-slate-400 mt-1">
               <span v-if="activeTab === 'dashboard'">Welcome to the administration panel.</span>
               <span v-else-if="activeTab === 'about'">Configure your About me content.</span>
               <span v-else-if="activeTab === 'home'">Configure your Items content.</span>
               <span v-else-if="activeTab === 'settings'">Configure your Settings content.</span>
-              <span v-else-if="activeTab === 'users'">Manage administrative access and roles.</span>
             </p>
           </div>
           <div class="border-b border-slate-900/60 my-3" />
@@ -1019,21 +518,8 @@ onBeforeUnmount(() => {
           />
         </div>
 
-        <!-- Management Users -->
-        <div v-else-if="activeTab === 'users'" class="animate-fadeIn">
-          <div v-if="currentUserRole !== 'Super Admin'" class="bg-rose-500/10 border border-rose-500/20 p-6 rounded-2xl text-center max-w-md mx-auto my-12">
-            <h3 class="text-sm font-bold text-rose-400">Access Denied</h3>
-            <p class="text-xs text-rose-300/40 mt-1">You must be a Super Admin to access this section.</p>
-          </div>
-          <AdminUserManager 
-            v-else
-            :currentUserEmail="currentUserEmail"
-            @showToast="showToast"
-          />
-        </div>
-
         <!-- Unified Bottom Save Changes Button -->
-        <div v-if="activeTab !== 'dashboard' && activeTab !== 'users'" class="mt-4 pt-4 border-t border-white/[0.04] flex justify-end pr-6">
+        <div v-if="activeTab !== 'dashboard'" class="mt-4 pt-4 border-t border-white/[0.04] flex justify-end pr-6">
           <button
             @click="saveAllChanges"
             :disabled="saving"

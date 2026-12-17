@@ -43,16 +43,16 @@
 
 ## 5. Data Handling & Architecture Guardrails
 
-- **Dual Mode**: Application must continue to support local mock/demo mode (`data/mockData.json` + `localStorage` keys `cms-profile`, `cms-links`, `cms-users`, `cms-login-history`, `user-theme`) and Supabase mode until the owner selects a unified persistence strategy.
-- **Environment Variables**: `lib/supabase.ts` currently reads `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and legacy `NEXT_PUBLIC_SUPABASE_*`. Future Nuxt migrations should move public configuration to `nuxt.config.ts` `runtimeConfig.public` (`NUXT_PUBLIC_*`).
+- **Dual Mode (Strict Environment Isolation)**: `npm run dev` defaults to isolated local mode (`import.meta.dev && NUXT_PUBLIC_DEV_USE_SUPABASE !== 'true'`) using `data/mockData.json` and `localStorage` keys (`cms-profile`, `cms-links`, `user-theme`), without initializing a Supabase client. Production builds use Supabase exclusively and fail closed if configuration or `NUXT_PUBLIC_OWNER_USER_ID` is missing.
+- **Environment Variables**: Configured in `nuxt.config.ts` `runtimeConfig.public` (`NUXT_PUBLIC_SUPABASE_URL`, `NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NUXT_PUBLIC_PUBLIC_PROFILE_ID`, `NUXT_PUBLIC_OWNER_USER_ID`, `NUXT_PUBLIC_DEV_USE_SUPABASE`), with legacy `VITE_*` / `NEXT_PUBLIC_*` fallback compatibility. See `.env.example`.
 - **Browser APIs**: Guard all `window`, `document`, `localStorage`, `requestAnimationFrame`, and `ResizeObserver` access against SSR execution (`onMounted`, `import.meta.client`, or `typeof window !== 'undefined'`).
 - **Do Not Break Contract**: Keep `docs/CMS_CONTRACT.md` and `docs/DATABASE_AUDIT.md` in sync whenever profile, link, theme, SEO, or favicon fields change.
 
 ## 6. Security Boundaries
 
 - **Never expose secrets or private project identifiers** in source files, `README.md`, `docs/`, or commits.
-- Treat client-side checks (`middleware/auth.ts`, `CmsMain` role checks, `localStorage` roles) as **UI convenience only**—real authorization must be enforced on Supabase RLS / server endpoints before production deployment.
-- See [docs/SECURITY_AND_ARCHITECTURE.md](docs/SECURITY_AND_ARCHITECTURE.md) for current `P0` production blockers (hardcoded `admin`/`admin` bypass, unsigned client JWT generation/validation, permissive RLS policies, and `cms_users` client auto-promotion).
+- **Single-Owner Authorization**: Public registration and multi-user role management (`UserManager`, `cms_users` client auto-promotion) have been removed from active application workflows. Production CMS access requires verified Supabase Auth matching `NUXT_PUBLIC_OWNER_USER_ID` and database RLS (`docs/migrations/phase-0.2-single-owner.sql`, not yet applied remotely).
+- **Treat client-side route guards (`middleware/auth.ts`) as UI convenience only**—authoritative enforcement lives in Supabase Auth + PostgreSQL RLS policies. See [docs/SECURITY_AND_ARCHITECTURE.md](docs/SECURITY_AND_ARCHITECTURE.md) for deployment prerequisites and remaining remote DB verification steps.
 
 ## 7. Dependency Management Policy
 

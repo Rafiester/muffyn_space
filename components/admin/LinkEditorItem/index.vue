@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isSafeImageSrc, validateImageFile } from '../../../lib/validation';
 import type { LinkItem } from '../../../types/cms';
 
 const props = defineProps<{
@@ -12,18 +13,17 @@ const emit = defineEmits<{
   (e: 'deleteLink', index: number): void;
 }>();
 
-const isCustomIcon = computed(() => {
-  const icon = props.link.icon;
-  return icon.startsWith('data:image/') || icon.startsWith('http');
-});
+const isCustomIcon = computed(() => isSafeImageSrc(props.link.icon));
 
-const onFileInput = (e: Event) => {
+const onFileInput = async (e: Event) => {
   const target = e.target as HTMLInputElement;
   const file = target.files?.[0];
   if (!file) return;
 
-  if (file.size > 102400) {
-    alert("File is too large! Maximum allowed size is 100KB.");
+  const check = await validateImageFile(file, { maxBytes: 100 * 1024 });
+  if (!check.valid) {
+    alert(check.reason || 'Invalid icon file.');
+    target.value = '';
     return;
   }
 
@@ -34,6 +34,7 @@ const onFileInput = (e: Event) => {
     }
   };
   reader.readAsDataURL(file);
+  target.value = '';
 };
 </script>
 
@@ -191,7 +192,7 @@ const onFileInput = (e: Event) => {
             <span>Upload Custom Icon</span>
             <input
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp"
               class="hidden"
               :disabled="isDragActive"
               @change="onFileInput"
@@ -200,7 +201,7 @@ const onFileInput = (e: Event) => {
         </div>
         <!-- File description text -->
         <span class="text-[10px] text-white/20 mt-1.5 block">
-          Max size: 100KB. Recommended dimensions: 64x64 pixels (PNG/JPG/SVG).
+          Max size: 100KB. Recommended dimensions: 64x64 pixels (PNG/JPG/WebP).
         </span>
       </div>
     </div>

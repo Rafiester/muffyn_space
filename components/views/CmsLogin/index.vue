@@ -1,8 +1,18 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { supabase, hasSupabaseConfig } from '../../../lib/supabase';
+import { ref, computed, defineAsyncComponent, onMounted } from 'vue';
+import { useCmsAuth } from '../../../composables/useCmsAuth';
 
 const router = useRouter();
+const { mode, signInLocalDev, signInWithSupabase } = useCmsAuth();
+
+const isDevLocalMode = Boolean(import.meta.dev && mode.isLocalMode);
+const DevLoginPanel = import.meta.dev && mode.isLocalMode
+  ? defineAsyncComponent(() => import('../../admin/DevLoginPanel/index.vue'))
+  : null;
+const isProductionMisconfigured = computed(
+  () => !isDevLocalMode && (!mode.isSupabaseActive || !mode.isOwnerConfigured),
+);
+
 const username = ref('');
 const password = ref('');
 const error = ref<string | null>(null);
@@ -17,148 +27,55 @@ useHead({
     style: 'background-color: #1e1d23 !important;'
   },
   meta: [
-    { name: 'theme-color', content: '#1e1d23' }
+    { name: 'theme-color', content: '#1e1d23' },
+    { name: 'robots', content: 'noindex, nofollow' }
   ]
 });
-
-const setCookie = (name: string, value: string, maxAgeSeconds: number) => {
-  if (typeof window !== 'undefined') {
-    document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax; Secure`;
-  }
-};
 
 onMounted(() => {
   mounted.value = true;
 });
-
-function generateRealJWT(payloadData: object, secret: string = 'antigravity-secret'): string {
-  const header = { alg: 'HS256', typ: 'JWT' };
-  const base64UrlEncode = (obj: object) => {
-    const str = JSON.stringify(obj);
-    const bytes = new TextEncoder().encode(str);
-    const binString = String.fromCodePoint(...bytes);
-    return btoa(binString)
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=+$/, '');
-  };
-  const headerPart = base64UrlEncode(header);
-  const payloadPart = base64UrlEncode(payloadData);
-  const signaturePart = btoa(headerPart + '.' + payloadPart + '.' + secret)
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
-  return `${headerPart}.${payloadPart}.${signaturePart}`;
-}
-
-const trackLastLogin = (role: string, email: string) => {
-  if (typeof window !== 'undefined') {
-    const currentLast = localStorage.getItem('cms-last-login');
-    if (currentLast) {
-      localStorage.setItem('cms-prev-login', currentLast);
-    } else {
-      localStorage.setItem('cms-prev-login', new Date().toISOString());
-    }
-    localStorage.setItem('cms-last-login', new Date().toISOString());
-
-    const history = JSON.parse(localStorage.getItem('cms-login-history') || '[]');
-    history.unshift({
-      role,
-      email,
-      timestamp: new Date().toISOString()
-    });
-    localStorage.setItem('cms-login-history', JSON.stringify(history.slice(0, 5)));
-  }
-};
 
 const handleLogin = async (e: Event) => {
   e.preventDefault();
   error.value = null;
   loading.value = true;
 
-  // 1. Instantly bypass Supabase Auth if credentials match local admin/admin fallback
-  if (username.value === 'admin' && password.value === 'admin') {
-    setTimeout(() => {
-      const now = Math.floor(Date.now() / 1000);
-      const accessPayload = {
-        sub: 'local-admin-uid-12345',
-        role: 'admin',
-        iss: 'muffytreen-app',
-        iat: now,
-        exp: now + 3600
-      };
-      const refreshPayload = {
-        sub: 'local-admin-uid-12345',
-        type: 'refresh',
-        iss: 'muffytreen-app',
-        iat: now,
-        exp: now + 604800
-      };
-
-      const realAccessToken = generateRealJWT(accessPayload);
-      const realRefreshToken = generateRealJWT(refreshPayload);
-
-      setCookie('admin-access-token', realAccessToken, 3600);
-      setCookie('admin-refresh-token', realRefreshToken, 604800);
-      trackLastLogin('Super Admin', 'superadmin@example.com');
-      localStorage.setItem('admin-session', 'true');
-      router.push('/th3w3b4dm1n');
-    }, 600);
+  if (import.meta.dev && mode.isLocalMode) {
+    const res = signInLocalDev(username.value, password.value);
+    if (res.authenticated) {
+      await router.push('/th3w3b4dm1n');
+      return;
+    }
+    error.value = res.reason || 'Invalid username or password. Please try again.';
+    loading.value = false;
     return;
   }
 
-  // 2. Try real Supabase Auth for any other credentials
-  if (hasSupabaseConfig && supabase) {
-    try {
-      const { data, error: authErr } = await supabase.auth.signInWithPassword({
-        email: username.value,
-        password: password.value,
-      });
+  if (isProductionMisconfigured.value) {
+    error.value = !mode.isSupabaseActive
+      ? 'CMS authentication is unavailable: Supabase configuration is missing.'
+      : 'CMS authentication is unavailable: NUXT_PUBLIC_OWNER_USER_ID is not configured.';
+    loading.value = false;
+    return;
+  }
 
-      if (authErr) {
-        throw authErr;
-      }
-
-      if (data?.session) {
-        setCookie('admin-access-token', data.session.access_token, data.session.expires_in || 3600);
-        if (data.session.refresh_token) {
-          setCookie('admin-refresh-token', data.session.refresh_token, 604800);
-        }
-
-        let userRole = 'Admin';
-        try {
-          const { data: userData } = await supabase
-            .from('cms_users')
-            .select('role')
-            .eq('email', data.session.user.email?.toLowerCase().trim())
-            .maybeSingle();
-          if (userData) {
-            userRole = userData.role;
-          }
-        } catch (_e) {
-          // Optional role lookup failure falls back to default Admin role
-        }
-
-        trackLastLogin(userRole, data.session.user.email || 'admin@example.com');
-        localStorage.setItem('admin-session', 'true');
-        router.push('/th3w3b4dm1n');
-        return;
-      }
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.warn("Supabase auth error:", message);
-      error.value = message || 'Invalid credentials. Please try again.';
-      loading.value = false;
+  try {
+    const res = await signInWithSupabase(username.value, password.value);
+    if (res.authenticated) {
+      await router.push('/th3w3b4dm1n');
       return;
     }
-  } else {
-    // If Supabase not configured and not admin/admin
-    error.value = 'Invalid username or password. Please try again.';
+    error.value = res.reason || 'Invalid credentials. Please try again.';
+  } catch (err: unknown) {
+    error.value = err instanceof Error ? err.message : 'Authentication failed. Please try again.';
+  } finally {
     loading.value = false;
   }
 };
 
 const handleAutofill = () => {
+  if (!import.meta.dev || !mode.isLocalMode) return;
   username.value = 'admin';
   password.value = 'admin';
 };
@@ -183,14 +100,21 @@ const handleAutofill = () => {
         <h1 class="text-2xl font-extrabold tracking-tight text-white mb-2 bg-gradient-to-r from-white via-white to-slate-400 bg-clip-text text-transparent">
           Admin Portal
         </h1>
-        <p class="text-xs text-slate-400/80 font-medium">Manage your personal portfolio & links experience</p>
+        <p class="text-xs text-slate-400/80 font-medium">Manage your personal portfolio &amp; links experience</p>
+      </div>
+
+      <!-- Production Misconfiguration Notice (Fail Closed) -->
+      <div v-if="isProductionMisconfigured" class="mb-5 p-3.5 bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs rounded-2xl leading-relaxed">
+        {{ !mode.isSupabaseActive
+          ? 'Supabase configuration is missing. Administrative sign-in is disabled.'
+          : 'Single-owner configuration (NUXT_PUBLIC_OWNER_USER_ID) is missing. Administrative sign-in is disabled.' }}
       </div>
 
       <!-- Login Form -->
-      <form @submit="handleLogin" class="space-y-5">
+      <form class="space-y-5" @submit="handleLogin">
         <div>
           <label class="block text-[10px] font-bold uppercase tracking-[0.15em] text-[#e8736e]/80 mb-2" for="username">
-            Username
+            {{ isDevLocalMode ? 'Username' : 'Owner Email' }}
           </label>
           <div class="relative">
             <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-500 pointer-events-none">
@@ -200,11 +124,12 @@ const handleAutofill = () => {
             </span>
             <input
               id="username"
-              type="text"
-              required
               v-model="username"
-              class="w-full pl-10 pr-4 py-3 bg-[#0a0b10] border border-white/[0.06] focus:border-[#af413c]/80 focus:ring-1 focus:ring-[#af413c]/25 rounded-2xl outline-none text-white text-sm transition-all placeholder-white/10 shadow-inner"
-              placeholder="Enter username"
+              :type="isDevLocalMode ? 'text' : 'email'"
+              required
+              :disabled="isProductionMisconfigured"
+              class="w-full pl-10 pr-4 py-3 bg-[#0a0b10] border border-white/[0.06] focus:border-[#af413c]/80 focus:ring-1 focus:ring-[#af413c]/25 rounded-2xl outline-none text-white text-sm transition-all placeholder-white/10 shadow-inner disabled:opacity-50"
+              :placeholder="isDevLocalMode ? 'Enter username' : 'owner@example.com'"
             />
           </div>
         </div>
@@ -221,10 +146,11 @@ const handleAutofill = () => {
             </span>
             <input
               id="password"
+              v-model="password"
               type="password"
               required
-              v-model="password"
-              class="w-full pl-10 pr-4 py-3 bg-[#0a0b10] border border-white/[0.06] focus:border-[#af413c]/80 focus:ring-1 focus:ring-[#af413c]/25 rounded-2xl outline-none text-white text-sm transition-all placeholder-white/10 shadow-inner"
+              :disabled="isProductionMisconfigured"
+              class="w-full pl-10 pr-4 py-3 bg-[#0a0b10] border border-white/[0.06] focus:border-[#af413c]/80 focus:ring-1 focus:ring-[#af413c]/25 rounded-2xl outline-none text-white text-sm transition-all placeholder-white/10 shadow-inner disabled:opacity-50"
               placeholder="••••••••"
             />
           </div>
@@ -240,13 +166,13 @@ const handleAutofill = () => {
 
         <button
           type="submit"
-          :disabled="loading"
+          :disabled="loading || isProductionMisconfigured"
           class="w-full py-3.5 px-4 bg-[#af413c] hover:bg-[#c94a44] disabled:opacity-50 text-white font-bold text-sm tracking-wide rounded-2xl shadow-lg shadow-[#af413c]/15 transition-all outline-none flex items-center justify-center gap-2 transform active:scale-[0.98]"
         >
           <template v-if="loading">
             <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
             </svg>
             <span>Authenticating...</span>
           </template>
@@ -256,22 +182,8 @@ const handleAutofill = () => {
         </button>
       </form>
 
-      <!-- Autofill Panel -->
-      <div class="mt-8 pt-6 border-t border-white/[0.04] text-center flex flex-col items-center gap-2">
-        <button
-          type="button"
-          @click="handleAutofill"
-          class="px-3 py-1.5 bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.06] hover:border-white/[0.1] text-slate-300 rounded-xl text-[10px] font-bold transition-all flex items-center gap-1.5"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5 text-[#e8736e]">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-          </svg>
-          <span>Autofill Demo Admin</span>
-        </button>
-        <span class="text-[9px] text-slate-500 font-medium">
-          Fallback credentials: username <b>admin</b> / password <b>admin</b>
-        </span>
-      </div>
+      <!-- Development-only Autofill Panel (tree-shaken out of production bundles) -->
+      <component :is="DevLoginPanel" v-if="DevLoginPanel" @autofill="handleAutofill" />
     </div>
   </div>
 </template>

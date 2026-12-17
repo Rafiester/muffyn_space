@@ -1,7 +1,7 @@
 # Security & Architecture Audit (`SECURITY_AND_ARCHITECTURE.md`)
 
 > Defensive application security review and software architecture assessment for Muffyn Space.
-> **Scope**: Documents trust boundaries, verified vulnerabilities, and architectural extraction recommendations without altering authentication, database policies, or application architecture during Phase 0.
+> **Phase 0.2 Update**: Application-level single-owner auth (`useCmsAuth`), strict `import.meta.dev` local mode isolation (`useAppMode`), URL/media validation (`lib/validation.ts`), `UserManager` removal, `/th3w3b4dm1n/**` `ssr: false`, and non-destructive SQL RLS preparation ([docs/migrations/phase-0.2-single-owner.sql](migrations/phase-0.2-single-owner.sql)) are complete locally. Remote Supabase execution and live owner provisioning remain pending prior to deployment.
 
 ---
 

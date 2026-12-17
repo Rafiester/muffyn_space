@@ -2,7 +2,7 @@
 
 A personal, free, self-owned link-in-bio web application with multiple visual themes, an integrated admin CMS, local demo persistence, and optional Supabase backend support.
 
-> **Project Phase**: Phase 0.1 development foundation, dependency stabilization, ESLint 9, and `vue-tsc` type checking complete. Visual design, architecture, and security remediations remain pending owner direction (Phase 0.2+).
+> **Project Phase**: Phase 0.2 single-owner authentication, local/production isolation, input validation, and non-destructive SQL migration preparation complete. Remote database migration & visual redesign remain pending owner direction.
 > **Naming Note**: The project is currently in transition between its earlier name (`muffytreen` in `package.json` and JWT issuer metadata) and **Muffyn Space** (`Muffyn Space CMS` in the admin sidebar).
 
 ## Tech Stack
@@ -40,34 +40,31 @@ npm ci
 | `npm run typecheck` | Run full Nuxt + Vue SFC typecheck (`vue-tsc`) | Passes |
 | `npm run validate` | Run `lint`, `typecheck`, and `build` sequentially | Passes |
 
-### Local Mock / Demo Mode (No Supabase Required)
+### Local Development Mode (Default, No Supabase Required)
 
-When no Supabase environment variables are configured, the app automatically runs in local browser mode:
+Running `npm run dev` defaults to isolated local browser mode (`NUXT_PUBLIC_DEV_USE_SUPABASE` unset or `false`):
 
-- **Public site (`/`)**: Loads default profile and links from `data/mockData.json`, overridden by edits saved in browser `localStorage` (`cms-profile`, `cms-links`), and visitor theme selection in `user-theme`.
-- **CMS Login (`/th3w3b4dm1n/login`)**: Supports a local demo fallback (`admin` / `admin`) and an "Autofill Demo Admin" shortcut.
-- **CMS Dashboard (`/th3w3b4dm1n`)**: Edits profile, social icon cards, links, theme/SEO/favicon settings, and local user roles in `localStorage`.
+- **Public site (`/`)**: Loads default profile and links from `data/mockData.json`, overridden by edits saved in browser `localStorage` (`cms-profile`, `cms-links`), filtering inactive links (`is_active === false`) and storing visitor theme selection in `user-theme`.
+- **CMS Login (`/th3w3b4dm1n/login`)**: Provides a development-only local session (`admin` / `admin` and `"Autofill Demo Admin"`), excluded from production builds.
+- **CMS Dashboard (`/th3w3b4dm1n`)**: Edits profile, social icon cards, links, and theme/SEO/favicon settings in `localStorage`.
 
-> **Security Warning**: The hardcoded `admin`/`admin` fallback and client-side token validation are **not safe for public production deployment**. See [docs/SECURITY_AND_ARCHITECTURE.md](docs/SECURITY_AND_ARCHITECTURE.md).
+### Production & Supabase Configuration
 
-### Supabase Integration (Optional)
-
-`lib/supabase.ts` checks the following environment variable names (client and server):
+Production builds disable demo authentication completely and fail closed when Supabase or `NUXT_PUBLIC_OWNER_USER_ID` is unconfigured. Copy `.env.example` to `.env` only when connecting a live Supabase project:
 
 | Variable Name | Purpose | Example |
 |---|---|---|
-| `VITE_SUPABASE_URL` | Supabase Project API URL | `https://your-project.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | Supabase public anon key | `your-anon-key` |
-| `NEXT_PUBLIC_SUPABASE_URL` | Legacy fallback URL variable | `https://your-project.supabase.co` |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Legacy fallback anon key | `your-anon-key` |
+| `NUXT_PUBLIC_SUPABASE_URL` | Supabase Project API URL (`VITE_*` / `NEXT_PUBLIC_*` fallback supported) | `https://your-project.supabase.co` |
+| `NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase public/anon key (`VITE_*` / `NEXT_PUBLIC_*` fallback supported) | `your-publishable-key` |
+| `NUXT_PUBLIC_PUBLIC_PROFILE_ID` | Deterministic public profile row UUID | `a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11` |
+| `NUXT_PUBLIC_OWNER_USER_ID` | Authorized single-owner Supabase Auth user UUID | `your-owner-auth-uuid` |
+| `NUXT_PUBLIC_DEV_USE_SUPABASE` | Opt-in to test Supabase during `npm run dev` (`false` by default) | `false` |
 
-Database SQL scripts exist in [docs/supabase_setup.sql](docs/supabase_setup.sql) and [docs/schema.sql](docs/schema.sql), though both currently have schema/RLS discrepancies relative to the application code (documented in [docs/DATABASE_AUDIT.md](docs/DATABASE_AUDIT.md)).
+A non-destructive compatibility & single-owner RLS migration is prepared at [docs/migrations/phase-0.2-single-owner.sql](docs/migrations/phase-0.2-single-owner.sql) (not yet executed against any remote database).
 
 ## Current Limitations & Known Issues
 
-- **Production Security Blockers**: Hardcoded `admin`/`admin` fallback, unverified client-generated JWT tokens, permissive RLS policies, and client-side role auto-promotion must be resolved before public launch (Phase 0.2).
-- **Schema Mismatch**: `CmsMain` reads/writes `profiles.electric_accent_color`, which is absent from both SQL setup files.
-- **Static Export Caveat**: `nuxt generate` prerenders `/th3w3b4dm1n/index.html` as a `<meta http-equiv="refresh" content="0; url=/th3w3b4dm1n/login">` redirect because `middleware/auth.ts` runs unauthenticated at build time.
+- **Remote Supabase Execution Pending**: The prepared single-owner SQL migration and RLS policies have not yet been applied or verified against a remote Supabase project; owner provisioning is required before public deployment.
 - **Browser Runtime Verification**: Automated Chrome DevTools MCP remains blocked in this environment (`DevToolsActivePort` missing).
 
 ## Documentation Map
@@ -88,4 +85,5 @@ Database SQL scripts exist in [docs/supabase_setup.sql](docs/supabase_setup.sql)
 - [docs/CLEANUP_REPORT.md](docs/CLEANUP_REPORT.md) — Phase 0 cleanup manifest
 - [docs/COMPONENT_STATUS.md](docs/COMPONENT_STATUS.md) — Component inventory
 - [docs/PHASE_0_1_REPORT.md](docs/PHASE_0_1_REPORT.md) — Phase 0.1 tooling & dependency foundation report
+- [docs/PHASE_0_2_REPORT.md](docs/PHASE_0_2_REPORT.md) — Phase 0.2 single-owner auth, DB migration & validation report
 - [docs/REVAMP_ROADMAP.md](docs/REVAMP_ROADMAP.md) — Owner-driven future roadmap

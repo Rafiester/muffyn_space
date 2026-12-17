@@ -50,10 +50,10 @@
 | `links[].url` | `LinkEditorItem` | `string` | `cms-links[].url` | `links.url` | `LinkCard` `<a :href>` | **Synced** | No URL protocol validation. |
 | `links[].icon` | `LinkEditorItem` | `string` | `cms-links[].icon` | `links.icon_name` | `LinkCard` `<img>` or preset SVG | **Partial** | Only supports image upload (100KB); no preset icon picker (`globe`, `youtube`, `figma`, `github`, `newsletter`). |
 | `links[].featured` | `LinkEditorItem` | `boolean` | `cms-links[].featured` | `links.featured` | `LinkCard` bar + badge | **Synced** | Missing from `docs/schema.sql`. |
-| `links[].is_active` | `LinkEditorItem` | `boolean` | `cms-links[].is_active` | `links.is_active` | `FrontendMain` query | **Local Mode Bug** | Supabase filters `.eq('is_active', true)`, but local mode in `FrontendMain` L175 renders **all** links including unpublished ones! |
+| `links[].is_active` | `LinkEditorItem` | `boolean` | `cms-links[].is_active` | `links.is_active` | `FrontendMain` query | **Synced** | *(Fixed in Phase 0.2)* Both Supabase and local mode now filter `is_active !== false` and preserve intentionally empty link arrays. |
 | `links` order | `LinksManager` | Array index | `cms-links` array index | `links.sort_order` | `FrontendMain` order | **Synced** | Drag-and-drop only (no keyboard/mobile controls). |
 | `links[].accent_color` | *(Not in UI)* | — | — | `links.accent_color` | — | **Unused DB Column** | Exists in `supabase_setup.sql`, never read or written by app. |
-| `cms_users` | `UserManager` | `{ id, email, role }` | `cms-users` | `cms_users` (`id`, `email`, `role`) | *(Admin only)* | **Partial / Broken Auth** | Adding user does **not** create Supabase Auth credentials; local bypass with configured Supabase queries DB unauthenticated. |
+| `cms_users` | *(Removed in Phase 0.2)* | — | — | `cms_users` (locked down via RLS) | — | **Retired / Locked Down** | Multi-user `UserManager` removed per single-owner model; table preserved in DB with RLS denying client access. |
 | Login history | `CmsMain` / `CmsLogin` | `{ role, email, timestamp }[]` | `cms-login-history` | *(None)* | *(Admin only)* | **Local-only / Mocked** | Stored per-browser only (last 5); fabricates `superadmin@example.com` if empty. |
 
 ---
@@ -82,10 +82,9 @@
 
 ## 4. Local vs Remote Behavior Differences & Data Loss Risks
 
-1. **Unpublished Links Visibility**: `FrontendMain` filters `.eq('is_active', true)` in Supabase mode but renders all items in `cms-links` in local mode.
-2. **Dead Storage Key Listener**: `FrontendMain` L287 listens for `'cms-settings'`, which `CmsMain` never writes (writes `'cms-profile'` and `'cms-links'`).
-3. **Non-Atomic Link Saving (`CmsMain` L655–700)**: `saveAllChanges` updates `profiles`, deletes removed links, then loops sequential `insert`/`update` calls per link. A mid-loop failure leaves partially mutated DB state.
-4. **Local-Bypass with Supabase Env Present**: `UserManager` checks `!hasSupabaseConfig || !supabase` (ignoring `isLocalBypass`), causing errors if local-bypass login is used when Supabase env vars are set.
+1. **Unpublished Links Visibility *(Resolved Phase 0.2)***: Both local mode and Supabase mode now filter `is_active !== false` via `normalizeLinks` (`lib/dataNormalizer.ts`).
+2. **Storage Quota & Validation *(Improved Phase 0.2)***: `writeLocalStorageJson` catches `QuotaExceededError` and displays an error toast instead of reporting false success; `validateExternalUrl` and `validateImageFile` reject unsafe protocols and SVG uploads.
+3. **Non-Atomic Link Saving (`useProfileData` / `CmsMain`)**: `saveCmsData` still updates `profiles`, deletes removed links, then loops sequential `insert`/`update` calls per link. A mid-loop failure leaves partially mutated DB state.
 
 ---
 

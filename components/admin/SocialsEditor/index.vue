@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isSafeImageSrc, validateImageFile } from '../../../lib/validation';
 import type { SocialCard, SocialsMap } from '../../../types/cms';
 
 const props = defineProps<{
@@ -26,11 +27,18 @@ const triggerFileUpload = (cardKey: string) => {
   if (el) el.click();
 };
 
-const handleIconUpload = (cardKey: string, event: Event) => {
+const handleIconUpload = async (cardKey: string, event: Event) => {
   const input = event.target as HTMLInputElement;
   if (!input.files || input.files.length === 0) return;
-  
+
   const file = input.files[0];
+  const check = await validateImageFile(file, { maxBytes: 100 * 1024 });
+  if (!check.valid) {
+    alert(check.reason || 'Invalid social icon file.');
+    input.value = '';
+    return;
+  }
+
   const reader = new FileReader();
   reader.onload = (e) => {
     const base64 = e.target?.result;
@@ -40,6 +48,7 @@ const handleIconUpload = (cardKey: string, event: Event) => {
     }
   };
   reader.readAsDataURL(file);
+  input.value = '';
 };
 </script>
 
@@ -56,23 +65,24 @@ const handleIconUpload = (cardKey: string, event: Event) => {
         <div class="flex items-start gap-4">
           <!-- Icon Preview & Upload -->
           <div class="flex-shrink-0">
-            <input 
-              :id="`upload-${card}`" 
-              type="file" 
-              accept="image/*" 
-              class="hidden" 
-              @change="(e) => handleIconUpload(card, e)" 
+            <input
+              :id="`upload-${card}`"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              class="hidden"
+              @change="(e) => handleIconUpload(card, e)"
             />
             
-            <button 
+            <button
+              type="button"
               @click="triggerFileUpload(card)"
               class="w-12 h-12 bg-white/[0.05] border border-white/[0.1] rounded-lg flex items-center justify-center overflow-hidden hover:bg-white/[0.1] transition-colors relative group"
               title="Upload Custom Icon"
             >
               <img
-                v-if="getCard(card)?.icon && (getCard(card)!.icon.startsWith('data:image') || getCard(card)!.icon.startsWith('http'))"
+                v-if="isSafeImageSrc(getCard(card)?.icon)"
                 :src="getCard(card)!.icon"
-                class="w-8 h-8 object-contain" 
+                class="w-8 h-8 object-contain"
               />
               <div v-else-if="getCard(card)?.icon" class="text-xs text-white/50 uppercase">{{ getCard(card)!.icon.substring(0, 3) }}</div>
               <div v-else class="text-white/30">

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import ElectricBorder from '../../ui/ElectricBorder/index.vue';
+import { extractSocialCards } from '../../../lib/dataNormalizer';
+import { getSafeHref, isSafeImageSrc } from '../../../lib/validation';
 import type { ProfileData, SocialCard, ThemeId } from '../../../types/cms';
 
 const props = defineProps<{
@@ -11,15 +13,9 @@ const props = defineProps<{
 
 const isRetro = computed(() => props.theme === 'retro');
 
-const socialEntries = computed<[string, SocialCard][]>(() => {
-  if (!props.profile.socials) return [];
-  return Object.entries(props.profile.socials).filter(
-    (entry): entry is [string, SocialCard] => {
-      const [k, v] = entry;
-      return k.startsWith('card') && typeof v === 'object' && v !== null && Boolean(v.url);
-    }
-  );
-});
+const socialEntries = computed<[string, SocialCard][]>(() =>
+  extractSocialCards(props.profile.socials),
+);
 </script>
 
 <template>
@@ -93,7 +89,7 @@ const socialEntries = computed<[string, SocialCard][]>(() => {
             <a
               v-for="[cardKey, cardData] in socialEntries"
               :key="cardKey"
-              :href="cardData.url"
+              :href="getSafeHref(cardData.url)"
               target="_blank"
               rel="noopener noreferrer"
               :aria-label="`${profile.name}'s ${cardKey}`"
@@ -106,9 +102,9 @@ const socialEntries = computed<[string, SocialCard][]>(() => {
             >
               <!-- Custom Uploaded Image -->
               <img
-                v-if="cardData.icon.startsWith('data:image') || cardData.icon.startsWith('http')"
+                v-if="isSafeImageSrc(cardData.icon)"
                 :src="cardData.icon"
-                class="w-5 h-5 object-contain" 
+                class="w-5 h-5 object-contain"
                 alt="Social Icon"
               />
               

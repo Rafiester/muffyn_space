@@ -1,7 +1,7 @@
 # Current State Handoff (`CURRENT_STATE.md`)
 
-**Phase**: Phase 0.1 — Development Foundation, Dependency Stabilization, ESLint & Vue Type Safety (**Complete**)
-**Next Stage**: Awaiting owner review before Phase 0.2 (Authentication & Database Security).
+**Phase**: Phase 0.2 — Single-Owner Authentication, Database Security & Local Foundation (**Complete**)
+**Next Stage**: Owner UI/CMS customization locally, followed by remote Supabase migration & provisioning before public deployment.
 
 ---
 
@@ -21,7 +21,7 @@
 | `npm run typecheck` | **PASS** *(fixed in Phase 0.1)* | `nuxt typecheck` via `vue-tsc` validates `.ts` and `.vue` SFCs with 0 errors. |
 | Automated tests | **NONE (by design)** | Kept lightweight per owner's minimal dependency policy (no Playwright/Vitest/Jest added). |
 | `npm run build` | **PASS** | Nitro `node-server` build succeeds (~12.2s pre-cleanup; verified post-cleanup). |
-| `npm run generate` | **PASS (with caveats)** | Static build succeeds (~8.3s), emits 1 Nitro `cache-driver.js` warning, and prerenders `/th3w3b4dm1n/index.html` as a permanent `<meta http-equiv="refresh" content="0; url=/th3w3b4dm1n/login">` redirect. |
+| `npm run generate` | **PASS (with caveats)** | Static build succeeds; `/th3w3b4dm1n/**` now renders as an SPA shell (`ssr: false`) without the stale meta-refresh redirect; 1 Nitro `cache-driver.js` warning remains. |
 | `npm run dev` | **PASS** | Vite + Nitro dev server starts on `http://localhost:3000/`. |
 | Browser runtime QA | **BLOCKED** | Chrome DevTools MCP could not connect (`ENOENT` on `DevToolsActivePort`). Visual layout, console errors, hydration, and interactive runtime flows remain unverified in a live browser. |
 
@@ -31,18 +31,15 @@
 - Admin login (`/th3w3b4dm1n/login`) and route middleware (`middleware/auth.ts`) protect `/th3w3b4dm1n` at client/SSR route check level.
 - CMS dashboard (`/th3w3b4dm1n`) implements 5 tabs (`dashboard`, `about`, `home`, `settings`, `users`) with local persistence and Supabase CRUD code paths.
 
-## 4. Critical Blockers Preventing Production Deployment
+## 4. Remaining Deployment Prerequisites (Before Public Launch)
 
-1. **P0 — Hardcoded Local Admin Bypass (`CmsLogin/index.vue`)**: `admin`/`admin` credentials + `"Autofill Demo Admin"` button are compiled unconditionally into production builds.
-2. **P0 — Unverified Client JWT Auth (`CmsLogin`, `middleware/auth.ts`, `CmsMain`)**: Tokens are generated client-side with fake `btoa` signatures and never signature-verified on read; arbitrary 3-part dot tokens pass route middleware.
-3. **P0 — Permissive Database RLS (`docs/schema.sql`, `docs/supabase_setup.sql`)**: `schema.sql` allows public `FOR ALL USING (true)`; `supabase_setup.sql` allows any authenticated user `FOR ALL USING (true)` on `profiles`, `links`, and `cms_users`.
-4. **P0 — Schema/Code Mismatch (`profiles.electric_accent_color`)**: `CmsMain` writes `electric_accent_color` on every Supabase save, but neither SQL file defines this column.
-5. **P0 — Client-Side Role Auto-Promotion (`CmsMain`)**: First user or any query seeing `count === 0` in `cms_users` self-inserts as `'Super Admin'`.
+1. **Resolved in Application Code (Phase 0.2)**: Removed production `admin`/`admin` demo bypass, removed fake `btoa` client JWT tokens, removed `UserManager` / `cms_users` client auto-promotion, isolated local dev mode (`import.meta.dev`), enforced `NUXT_PUBLIC_OWNER_USER_ID` check, and added URL/image validation.
+2. **Pending Remote Action — Apply SQL Migration & RLS**: Execute [docs/migrations/phase-0.2-single-owner.sql](migrations/phase-0.2-single-owner.sql) on the target Supabase project (currently prepared locally only, not applied or tested remotely).
+3. **Pending Remote Action — Provision Single Owner Account**: Create the single owner Auth user in Supabase Dashboard, disable public signups, assign `owner_user_id` on `profiles`, and configure `NUXT_PUBLIC_OWNER_USER_ID` in production environment variables.
 
 ## 5. High-Priority Functional & UI Bugs Found
 
-- *(Resolved in Phase 0.1)* `CmsMain/index.vue` & `ProfileEditor/index.vue` now share `ThemeId` (including `'electric'`) via `types/cms.ts`, and `LinkEditorItem/index.vue` L69 `className` was fixed to `class`.
-- `FrontendMain/index.vue` (L175): Local mode does **not** filter out `is_active === false` links (unpublished links remain visible on `/` in local mode).
+- *(Resolved in Phase 0.2)* Local mode now filters `is_active !== false` links, preserves intentionally empty link lists, removes `UserManager` multi-user workflow, validates URLs/uploads, and configures `routeRules: { '/th3w3b4dm1n/**': { ssr: false } }`.
 - `FrontendMain/index.vue` (L185, L232): `localStorage.getItem('user-theme')` always overrides CMS `active_theme`.
 - `components/profile/ProfileHeader/index.vue`: References undefined CSS vars (`--accent-gradient`, `--accent-bg`, `--accent-text`) and relies on OS-coupled Tailwind `dark:*` classes.
 - `components/profile/ProfileFooter/index.vue`: Hardcodes `RAFIESTER` instead of reading `name` prop.

@@ -6,6 +6,15 @@ export type ThemeId =
   | 'solarized'
   | 'electric';
 
+export const ALLOWED_THEMES: readonly ThemeId[] = [
+  'clean-light',
+  'pitch-dark',
+  'retro',
+  'fluent',
+  'solarized',
+  'electric',
+] as const;
+
 export interface SocialCard {
   url: string;
   icon: string;
@@ -53,11 +62,10 @@ export interface LinkItem {
   is_active?: boolean;
 }
 
-export type UserRole = 'Super Admin' | 'Admin';
-
-export interface CmsUser {
-  id: string;
+export interface LoginHistoryEntry {
+  role: string;
   email: string;
-  role: UserRole;
-  created_at?: string;
+  timestamp: string;
 }
+
+export type AdminTabType = 'dashboard' | 'home' | 'about' | 'settings';

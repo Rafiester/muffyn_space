@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
+import { validateImageFile } from '../../../lib/validation';
 import type { CmsSettings } from '../../../types/cms';
 
 const props = defineProps<{
@@ -14,23 +15,14 @@ const selectedFile = ref<File | null>(null);
 const showCropper = ref(false);
 const showRemoveConfirm = ref(false);
 
-const handleFileInput = (e: Event) => {
+const handleFileInput = async (e: Event) => {
   const target = e.target as HTMLInputElement;
   const file = target.files?.[0];
   if (!file) return;
 
-  // Validation: PNG/JPG/ICO support
-  const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/x-icon', 'image/vnd.microsoft.icon'];
-  if (!validTypes.includes(file.type) && !file.name.endsWith('.ico')) {
-    alert("Invalid format! Only PNG, JPG/JPEG, and ICO files are supported.");
-    target.value = '';
-    return;
-  }
-
-  // Validation: Max limit 1MB
-  const maxLimit = 1 * 1024 * 1024;
-  if (file.size > maxLimit) {
-    alert("File is too large! Maximum allowed size is 1MB.");
+  const check = await validateImageFile(file, { maxBytes: 1 * 1024 * 1024, allowIco: true });
+  if (!check.valid) {
+    alert(check.reason || 'Invalid favicon file.');
     target.value = '';
     return;
   }
@@ -298,7 +290,7 @@ onUnmounted(() => {
                   <span>Upload Favicon</span>
                   <input
                     type="file"
-                    accept="image/*,.ico"
+                    accept="image/png,image/jpeg,image/webp,.ico"
                     class="hidden"
                     @change="handleFileInput"
                   />
