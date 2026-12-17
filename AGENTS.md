@@ -14,10 +14,10 @@
 
 - **Framework**: Nuxt 3 (`^3.21.8`, tested on `3.21.11`) with Nitro + Vite
 - **UI**: Vue 3 (`^3.5.39`, Composition API `<script setup lang="ts">`)
-- **Language**: TypeScript (`^5`, `tsconfig.json` extends `.nuxt/tsconfig.json`; `vue-tsc` not currently installed)
+- **Language**: TypeScript (`^5`, `tsconfig.json` extends `.nuxt/tsconfig.json`; validated with `vue-tsc` via `npm run typecheck`)
 - **Styling**: Tailwind CSS (`^3.4.17`) + PostCSS + Autoprefixer configured directly in `nuxt.config.ts` (`css: ['~/assets/css/globals.css']`), plus CSS custom properties per `[data-theme="..."]`
 - **Backend / Data**: `@supabase/supabase-js` (`^2.110.0`) via `lib/supabase.ts` + offline/demo fallback using `data/mockData.json` and `localStorage`
-- **Package Manager**: `npm` (`package-lock.json`). Note: `@nuxtjs/supabase` and `@nuxtjs/tailwindcss` are in `package.json` but **not** registered in `nuxt.config.ts` `modules`.
+- **Package Manager**: `npm` (`package-lock.json`, `.nvmrc` `22`, `engines.node >= 22.12.0`). Redundant `@nuxtjs/supabase`, `@nuxtjs/tailwindcss`, and `vite` direct entries were removed in Phase 0.1.
 
 ## 3. Repository Conventions
 
@@ -31,14 +31,15 @@
 
 ## 4. Development & Validation Commands
 
-- Install dependencies: `npm ci` (currently fails until `package-lock.json` is resynced; fallback: `npm install --package-lock=false` without committing unintended lockfile changes)
+- Install dependencies: `npm ci` (runs `postinstall: nuxt prepare`)
 - Dev server: `npm run dev` (on Windows PowerShell with Restricted execution policy, invoke `npm.cmd run dev`)
 - Production SSR build: `npm run build`
 - Static generation: `npm run generate`
 - Preview static/build output: `npm run preview`
-- Lint: `npm run lint` (currently fails because ESLint v9 `eslint.config.*` is missing)
-- TypeScript check: `npx tsc --noEmit` checks `.ts` files only; `npx nuxi typecheck` requires installing `vue-tsc` (deferred until owner authorizes dependency updates).
-- Tests: No automated unit/E2E test suite is configured yet.
+- Lint: `npm run lint` / `npm run lint:fix` (`eslint.config.mjs`, ESLint 9 flat config)
+- TypeScript check: `npm run typecheck` (`nuxt typecheck` via `vue-tsc`)
+- Full static validation: `npm run validate` (`npm run lint && npm run typecheck && npm run build`)
+- Tests: No automated browser/unit test runner is configured; keep tooling minimal per owner policy.
 
 ## 5. Data Handling & Architecture Guardrails
 
@@ -53,6 +54,17 @@
 - Treat client-side checks (`middleware/auth.ts`, `CmsMain` role checks, `localStorage` roles) as **UI convenience only**—real authorization must be enforced on Supabase RLS / server endpoints before production deployment.
 - See [docs/SECURITY_AND_ARCHITECTURE.md](docs/SECURITY_AND_ARCHITECTURE.md) for current `P0` production blockers (hardcoded `admin`/`admin` bypass, unsigned client JWT generation/validation, permissive RLS policies, and `cms_users` client auto-promotion).
 
-## 7. Future Skill Integration
+## 7. Dependency Management Policy
 
-- When the owner installs Antigravity/Claude skills after Phase 0, read only the relevant skill instructions for the active task and apply them within the owner's requested component scope—never override documented project decisions in `docs/DECISIONS.md` without owner approval.
+- Keep Muffyn Space lightweight and maintainable.
+- Prefer native browser APIs, Vue, Nuxt, and existing dependencies.
+- Evaluate existing functionality before introducing external packages.
+- Avoid installing packages for trivial functionality.
+- Explain the purpose and dependency impact of proposed additions.
+- Require explicit owner approval before introducing optional new dependencies in future development phases.
+- Avoid permanent browser automation infrastructure unless explicitly requested.
+- Do not introduce unnecessary enterprise-level architecture into this personal project.
+
+## 8. Future Skill Integration
+
+- When the owner installs Antigravity/Claude skills after the technical foundation phases, read only the relevant skill instructions for the active task and apply them within the owner's requested component scope—never override documented project decisions in `docs/DECISIONS.md` without owner approval.

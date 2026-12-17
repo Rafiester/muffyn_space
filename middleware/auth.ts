@@ -1,12 +1,17 @@
-const safeBase64UrlDecode = (str: string): any => {
+interface JwtPayload {
+  exp?: number;
+  sub?: string;
+}
+
+const safeBase64UrlDecode = (str: string): JwtPayload => {
   let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
   while (base64.length % 4) {
     base64 += '=';
   }
   if (typeof atob === 'function') {
-    return JSON.parse(atob(base64));
+    return JSON.parse(atob(base64)) as JwtPayload;
   } else if (typeof Buffer !== 'undefined') {
-    return JSON.parse(Buffer.from(base64, 'base64').toString('utf-8'));
+    return JSON.parse(Buffer.from(base64, 'base64').toString('utf-8')) as JwtPayload;
   }
   throw new Error("Base64 decoding not supported in this environment");
 };
@@ -22,7 +27,7 @@ const isTokenExpired = (token: string | null): boolean => {
       return decoded.exp < now;
     }
     return false;
-  } catch (e) {
+  } catch (_e) {
     return true;
   }
 };

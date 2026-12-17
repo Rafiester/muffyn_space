@@ -1,17 +1,14 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-
-import { computed } from 'vue';
-
-type Theme = 'clean-light' | 'pitch-dark' | 'retro' | 'fluent' | 'solarized' | 'electric';
+import { ref, computed } from 'vue';
+import type { ThemeId } from '../../../types/cms';
 
 const props = defineProps<{
-  currentTheme: Theme;
+  currentTheme: ThemeId;
   electricAccentColor?: string;
 }>();
 
 const emit = defineEmits<{
-  (e: 'themeChange', theme: Theme): void;
+  (e: 'themeChange', theme: ThemeId): void;
 }>();
 
 const isOpen = ref(false);
@@ -20,7 +17,7 @@ const toggleOpen = () => {
   isOpen.value = !isOpen.value;
 };
 
-const selectTheme = (t: Theme) => {
+const selectTheme = (t: ThemeId) => {
   emit('themeChange', t);
   isOpen.value = false;
 };
@@ -36,7 +33,7 @@ const computedStyles = computed(() => {
   };
 });
 
-const themeOptions: { value: Theme; label: string; iconPath: string; viewBox?: string }[] = [
+const themeOptions: { value: ThemeId; label: string; iconPath: string; viewBox?: string }[] = [
   {
     value: 'clean-light',
     label: 'Clean Light',

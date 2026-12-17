@@ -1,12 +1,18 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
+interface BrowserEnvWindow extends Window {
+  __ENV__?: Record<string, string | undefined>;
+}
+
 const getEnvVar = (name: string): string => {
   if (typeof window !== 'undefined') {
     // Client-side environment check
+    const metaEnv = import.meta.env as Record<string, string | undefined>;
+    const winEnv = (window as BrowserEnvWindow).__ENV__;
     return (
-      (import.meta as any).env?.[`VITE_${name}`] ||
-      (import.meta as any).env?.[`NEXT_PUBLIC_${name}`] ||
-      (window as any)?.__ENV__?.[name] ||
+      metaEnv?.[`VITE_${name}`] ||
+      metaEnv?.[`NEXT_PUBLIC_${name}`] ||
+      winEnv?.[name] ||
       ''
     );
   }

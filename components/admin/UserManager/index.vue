@@ -1,15 +1,10 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { supabase, hasSupabaseConfig } from '../../../lib/supabase';
+import type { CmsUser, UserRole } from '../../../types/cms';
 
-type UserRole = 'Super Admin' | 'Admin';
-
-interface CmsUser {
-  id: string;
-  email: string;
-  role: UserRole;
-  created_at?: string;
-}
+const getErrorMessage = (err: unknown): string =>
+  err instanceof Error ? err.message : String(err);
 
 const props = defineProps<{
   currentUserEmail: string | null;
@@ -34,7 +29,8 @@ const newRole = ref<UserRole>('Admin');
 
 const loadUsers = async () => {
   loading.value = true;
-  if (!hasSupabaseConfig || !supabase) {
+  const client = supabase;
+  if (!hasSupabaseConfig || !client) {
     // Local fallback/bypass mode
     const localUsers = localStorage.getItem('cms-users');
     if (localUsers) {
@@ -53,7 +49,7 @@ const loadUsers = async () => {
   }
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = await client
       .from('cms_users')
       .select('*')
       .order('created_at', { ascending: false });
@@ -62,9 +58,9 @@ const loadUsers = async () => {
     if (data) {
       users.value = data;
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error loading users:", err);
-    emit('showToast', `Failed to load users: ${err.message || String(err)}`, 'error');
+    emit('showToast', `Failed to load users: ${getErrorMessage(err)}`, 'error');
   } finally {
     loading.value = false;
   }
@@ -77,9 +73,9 @@ const handleAddUser = async () => {
   }
 
   saving.value = true;
-  const isBypass = !hasSupabaseConfig || !supabase;
+  const client = supabase;
 
-  if (isBypass) {
+  if (!hasSupabaseConfig || !client) {
     const newUser: CmsUser = {
       id: `user-${Date.now()}`,
       email: newEmail.value.toLowerCase().trim(),
@@ -95,7 +91,7 @@ const handleAddUser = async () => {
   }
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = await client
       .from('cms_users')
       .insert({
         email: newEmail.value.toLowerCase().trim(),
@@ -110,9 +106,9 @@ const handleAddUser = async () => {
       emit('showToast', 'User added successfully to database', 'success');
       closeAddModal();
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error adding user:", err);
-    emit('showToast', `Failed to add user: ${err.message || String(err)}`, 'error');
+    emit('showToast', `Failed to add user: ${getErrorMessage(err)}`, 'error');
   } finally {
     saving.value = false;
   }
@@ -124,8 +120,8 @@ const handleChangeRole = async (user: CmsUser, targetRole: UserRole) => {
     return;
   }
 
-  const isBypass = !hasSupabaseConfig || !supabase;
-  if (isBypass) {
+  const client = supabase;
+  if (!hasSupabaseConfig || !client) {
     users.value = users.value.map(u => u.id === user.id ? { ...u, role: targetRole } : u);
     localStorage.setItem('cms-users', JSON.stringify(users.value));
     emit('showToast', 'User role updated (Local Storage)', 'success');
@@ -133,7 +129,7 @@ const handleChangeRole = async (user: CmsUser, targetRole: UserRole) => {
   }
 
   try {
-    const { error } = await supabase
+    const { error } = await client
       .from('cms_users')
       .update({ role: targetRole })
       .eq('id', user.id);
@@ -141,9 +137,9 @@ const handleChangeRole = async (user: CmsUser, targetRole: UserRole) => {
     if (error) throw error;
     users.value = users.value.map(u => u.id === user.id ? { ...u, role: targetRole } : u);
     emit('showToast', 'User role updated successfully', 'success');
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error updating user role:", err);
-    emit('showToast', `Failed to update role: ${err.message || String(err)}`, 'error');
+    emit('showToast', `Failed to update role: ${getErrorMessage(err)}`, 'error');
   }
 };
 
@@ -160,8 +156,8 @@ const executeDeleteUser = async () => {
   if (!userToDelete.value) return;
   saving.value = true;
 
-  const isBypass = !hasSupabaseConfig || !supabase;
-  if (isBypass) {
+  const client = supabase;
+  if (!hasSupabaseConfig || !client) {
     users.value = users.value.filter(u => u.id !== userToDelete.value!.id);
     localStorage.setItem('cms-users', JSON.stringify(users.value));
     emit('showToast', 'User deleted (Local Storage)', 'success');
@@ -172,7 +168,7 @@ const executeDeleteUser = async () => {
   }
 
   try {
-    const { error } = await supabase
+    const { error } = await client
       .from('cms_users')
       .delete()
       .eq('id', userToDelete.value.id);
@@ -180,9 +176,9 @@ const executeDeleteUser = async () => {
     if (error) throw error;
     users.value = users.value.filter(u => u.id !== userToDelete.value!.id);
     emit('showToast', 'User deleted successfully', 'success');
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error deleting user:", err);
-    emit('showToast', `Failed to delete user: ${err.message || String(err)}`, 'error');
+    emit('showToast', `Failed to delete user: ${getErrorMessage(err)}`, 'error');
   } finally {
     saving.value = false;
     showDeleteConfirm.value = false;

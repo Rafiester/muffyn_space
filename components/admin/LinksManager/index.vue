@@ -1,15 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue';
-
-interface LinkItem {
-  id: string;
-  title: string;
-  description: string;
-  url: string;
-  icon: string;
-  featured: boolean;
-  is_active?: boolean;
-}
+import type { LinkItem } from '../../../types/cms';
 
 const props = defineProps<{
   links: LinkItem[];
@@ -18,7 +9,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'addLink'): void;
-  (e: 'linkChange', index: number, key: keyof LinkItem, value: any): void;
+  (e: 'linkChange', index: number, key: keyof LinkItem, value: LinkItem[keyof LinkItem]): void;
   (e: 'deleteLink', index: number): void;
   (e: 'reorderAll', reorderedLinks: LinkItem[]): void;
   (e: 'saveAll'): void;

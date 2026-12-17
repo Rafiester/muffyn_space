@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
+import type { UserRole } from '../../../types/cms';
 
 export type TabType = 'dashboard' | 'home' | 'about' | 'settings' | 'users';
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   activeTab: TabType;
   mobileOpen?: boolean;
-  currentUserRole?: 'Super Admin' | 'Admin';
+  currentUserRole?: UserRole;
 }>(), {
   mobileOpen: false,
   currentUserRole: 'Admin'

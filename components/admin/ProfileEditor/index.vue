@@ -1,28 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-
-type Theme = 'clean-light' | 'pitch-dark' | 'retro' | 'fluent' | 'solarized';
-
-interface Profile {
-  name: string;
-  title: string;
-  bio: string;
-  avatar: string;
-  active_theme: Theme;
-  socials: {
-    github: string;
-    twitter: string;
-    linkedin: string;
-    email: string;
-  };
-}
+import type { ProfileData } from '../../../types/cms';
 
 defineProps<{
-  profile: Profile;
+  profile: ProfileData;
 }>();
 
 const emit = defineEmits<{
-  (e: 'change', key: keyof Profile, value: any): void;
+  (e: 'change', key: keyof ProfileData, value: ProfileData[keyof ProfileData]): void;
 }>();
 
 const selectedFile = ref<File | null>(null);
@@ -165,8 +150,8 @@ const confirmRemoveAvatar = () => {
           <!-- Modal Dialog Card -->
           <div class="bg-[#1e1d23] border border-white/[0.04] rounded-2xl w-full max-w-sm p-6 shadow-2xl relative z-10 animate-fadeIn text-center">
             <div class="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-4">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" class="w-6 h-6">
-                <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.34 9m-4.72 0-.34-9m9.96-3.243a3.003 3.003 0 0 0-3-2.731H12h-1.682a3.003 3.003 0 0 0-3 2.731M19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H8.25A2.25 2.25 0 0 1 6 18.75V14m12-6.875h-12" />
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+                <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.34 9m-4.72 0-.34-9m9.96-3.243a3.003 3.003 0 0 0-3-2.731H12h-1.682a3.003 3.003 0 0 0-3 2.731M19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H8.25A2.25 2.25 0 0 1 6 18.75V14m12-6.875h-12" />
               </svg>
             </div>
             <h3 class="text-base font-bold text-white mb-2">Remove Profile Photo?</h3>

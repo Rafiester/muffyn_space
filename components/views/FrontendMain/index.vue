@@ -1,38 +1,24 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import profileData from '../../../data/mockData.json';
 import ThemeToggle from '../../ui/ThemeToggle/index.vue';
 import LinkCard from '../../profile/LinkCard/index.vue';
 import ProfileHeader from '../../profile/ProfileHeader/index.vue';
 import ProfileFooter from '../../profile/ProfileFooter/index.vue';
 import { supabase, hasSupabaseConfig } from '../../../lib/supabase';
+import type { LinkItem, ProfileData, SocialsMap, ThemeId } from '../../../types/cms';
 
-type Theme = 'clean-light' | 'pitch-dark' | 'retro' | 'fluent' | 'solarized' | 'electric';
-
-interface SocialCard {
-  url: string;
-  icon: string;
+interface MockDataShape {
+  profile: ProfileData;
+  settings?: {
+    electricAccentColor?: string;
+    activeTheme?: ThemeId;
+  };
+  links: LinkItem[];
 }
 
-interface Profile {
-  name: string;
-  title: string;
-  bio: string;
-  avatar: string;
-  meta_title?: string;
-  meta_description?: string;
-  faviconUrl?: string;
-  socials: Record<string, SocialCard | string>;
-}
-
-interface LinkItem {
-  id: string;
-  title: string;
-  description: string;
-  url: string;
-  icon: string;
-  featured: boolean;
-}
+const typedMockData = profileData as MockDataShape;
 
 interface DbLink {
   id: string;
@@ -45,9 +31,9 @@ interface DbLink {
   featured?: boolean;
 }
 
-const theme = ref<Theme>('clean-light');
+const theme = ref<ThemeId>('clean-light');
 const mounted = ref(false);
-const profile = ref<Profile | null>(null);
+const profile = ref<ProfileData | null>(null);
 const links = ref<LinkItem[]>([]);
 const electricAccentColor = ref<string>('#6366f1');
 const loading = ref(true);
@@ -56,14 +42,17 @@ const error = ref<string | null>(null);
 const isRetro = computed(() => theme.value === 'retro');
 
 const pageTitle = computed(() => {
-  const customTitle = (profile.value as any)?.meta_title || profile.value?.socials?.meta_title;
+  const customTitle = profile.value?.meta_title || profile.value?.socials?.meta_title;
   const name = profile.value?.name || 'Personal Space';
-  if (customTitle) {
+  if (typeof customTitle === 'string' && customTitle) {
     return customTitle.includes('|') ? customTitle : `${customTitle} | ${name}`;
   }
   return name;
 });
-const pageDescription = computed(() => (profile.value as any)?.meta_description || profile.value?.socials?.meta_description || profile.value?.bio || 'Personal links and portfolio.');
+const pageDescription = computed(() => {
+  const customDesc = profile.value?.meta_description || profile.value?.socials?.meta_description;
+  return (typeof customDesc === 'string' && customDesc) || profile.value?.bio || 'Personal links and portfolio.';
+});
 
 const faviconUrl = computed(() => {
   return profile.value?.faviconUrl || profile.value?.avatar || '/favicon.ico';
@@ -79,14 +68,25 @@ useHead({
   ]
 });
 
-const handleThemeChange = (newTheme: Theme) => {
+const handleThemeChange = (newTheme: ThemeId) => {
   theme.value = newTheme;
   localStorage.setItem('user-theme', newTheme);
   document.documentElement.setAttribute('data-theme', newTheme);
 };
 
-const migrateSocials = (rawSocials: any) => {
-  if (!rawSocials) return profileData.profile.socials;
+interface LegacySocialsShape {
+  github?: string;
+  twitter?: string;
+  linkedin?: string;
+  email?: string;
+  meta_title?: string | null;
+  meta_description?: string | null;
+  card1?: unknown;
+  card2?: unknown;
+}
+
+const migrateSocials = (rawSocials: (SocialsMap & LegacySocialsShape) | null | undefined): SocialsMap => {
+  if (!rawSocials) return typedMockData.profile.socials;
   if (rawSocials.card1 || rawSocials.card2 || typeof rawSocials.github === 'undefined') {
     return rawSocials;
   }
@@ -104,20 +104,20 @@ const migrateSocials = (rawSocials: any) => {
 const getCookie = (name: string): string | null => {
   if (typeof window === 'undefined') return null;
   const matches = document.cookie.match(new RegExp(
-    "(?:^|; )" + name.replace(/([\.$?*|{}\(\)\[\]\\\/\+^])/g, '\\$1') + "=([^;]*)"
+    "(?:^|; )" + name.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1') + "=([^;]*)"
   ));
   return matches ? decodeURIComponent(matches[1]) : null;
 };
 
-const safeBase64UrlDecode = (str: string): any => {
+const safeBase64UrlDecode = (str: string): { sub?: string } => {
   let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
   while (base64.length % 4) {
     base64 += '=';
   }
   if (typeof atob === 'function') {
-    return JSON.parse(atob(base64));
+    return JSON.parse(atob(base64)) as { sub?: string };
   } else if (typeof Buffer !== 'undefined') {
-    return JSON.parse(Buffer.from(base64, 'base64').toString('utf-8'));
+    return JSON.parse(Buffer.from(base64, 'base64').toString('utf-8')) as { sub?: string };
   }
   throw new Error("Base64 decoding not supported in this environment");
 };
@@ -129,12 +129,12 @@ const checkLocalBypass = (token: string | null): boolean => {
     if (parts.length !== 3) return false;
     const decoded = safeBase64UrlDecode(parts[1]);
     return decoded.sub === 'local-admin-uid-12345';
-  } catch (e) {
+  } catch (_e) {
     return false;
   }
 };
 
-const allowedThemes: Theme[] = ['clean-light', 'pitch-dark', 'retro', 'fluent', 'solarized', 'electric'];
+const allowedThemes: ThemeId[] = ['clean-light', 'pitch-dark', 'retro', 'fluent', 'solarized', 'electric'];
 
 async function loadData() {
   const accessToken = getCookie('admin-access-token');
@@ -147,43 +147,44 @@ async function loadData() {
 
     if (localProfile) {
       const parsed = JSON.parse(localProfile);
+      const pTheme = (parsed.active_theme || parsed.activeTheme) as ThemeId | undefined;
       profile.value = {
         name: parsed.name || '',
         title: parsed.title || '',
         bio: parsed.bio || '',
         avatar: parsed.avatar || '',
+        active_theme: pTheme && allowedThemes.includes(pTheme) ? pTheme : undefined,
         meta_title: parsed.meta_title || parsed.socials?.meta_title || '',
         meta_description: parsed.meta_description || parsed.socials?.meta_description || '',
         electricAccentColor: parsed.electricAccentColor || parsed.electric_accent_color || '',
         faviconUrl: parsed.faviconUrl || '',
         socials: migrateSocials(parsed.socials)
-      } as any;
-      const pTheme = parsed.active_theme || parsed.activeTheme;
+      };
       if (pTheme && allowedThemes.includes(pTheme)) theme.value = pTheme;
       if (parsed.electricAccentColor || parsed.electric_accent_color) {
         electricAccentColor.value = parsed.electricAccentColor || parsed.electric_accent_color;
       }
     } else {
       profile.value = {
-        ...profileData.profile,
-        socials: profileData.profile.socials
-      } as Profile;
-      if (profileData.settings?.activeTheme) theme.value = profileData.settings.activeTheme as Theme;
+        ...typedMockData.profile,
+        socials: typedMockData.profile.socials
+      };
+      if (typedMockData.settings?.activeTheme) theme.value = typedMockData.settings.activeTheme;
     }
 
     if (localLinks) {
-      links.value = JSON.parse(localLinks);
+      links.value = JSON.parse(localLinks) as LinkItem[];
     } else {
-      links.value = profileData.links;
+      links.value = typedMockData.links;
     }
 
-    if (!electricAccentColor.value && profileData.settings?.electricAccentColor) {
-      electricAccentColor.value = profileData.settings.electricAccentColor;
+    if (!electricAccentColor.value && typedMockData.settings?.electricAccentColor) {
+      electricAccentColor.value = typedMockData.settings.electricAccentColor;
     }
     
-    const activeTheme = profile.value?.active_theme || profileData.settings?.activeTheme as Theme;
-    const savedTheme = localStorage.getItem('user-theme') as Theme;
-    const initialTheme = (savedTheme && allowedThemes.includes(savedTheme))
+    const activeTheme = profile.value?.active_theme || typedMockData.settings?.activeTheme;
+    const savedTheme = localStorage.getItem('user-theme') as ThemeId | null;
+    const initialTheme: ThemeId = (savedTheme && allowedThemes.includes(savedTheme))
       ? savedTheme
       : (activeTheme && allowedThemes.includes(activeTheme))
         ? activeTheme
@@ -208,7 +209,7 @@ async function loadData() {
     if (profileError) throw profileError;
 
     if (profileDataDb) {
-      const mappedProfile: Profile = {
+      const mappedProfile: ProfileData = {
         name: profileDataDb.display_name,
         title: profileDataDb.title || 'Creative Technologist',
         bio: profileDataDb.bio,
@@ -222,14 +223,14 @@ async function loadData() {
 
       if (profileDataDb.electric_accent_color) {
         electricAccentColor.value = profileDataDb.electric_accent_color;
-      } else if (profileData.settings?.electricAccentColor) {
-        electricAccentColor.value = profileData.settings.electricAccentColor;
+      } else if (typedMockData.settings?.electricAccentColor) {
+        electricAccentColor.value = typedMockData.settings.electricAccentColor;
       }
 
       // Apply active theme
-      const activeTheme = profileDataDb.active_theme as Theme;
-      let targetTheme: Theme = 'clean-light';
-      const savedTheme = localStorage.getItem('user-theme') as Theme;
+      const activeTheme = profileDataDb.active_theme as ThemeId;
+      let targetTheme: ThemeId = 'clean-light';
+      const savedTheme = localStorage.getItem('user-theme') as ThemeId | null;
       
       if (savedTheme && allowedThemes.includes(savedTheme)) {
         targetTheme = savedTheme;
@@ -262,16 +263,16 @@ async function loadData() {
         links.value = mappedLinks;
       }
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     const errMsg = err instanceof Error ? err.message : String(err);
     console.error("Error loading data from Supabase:", errMsg);
     error.value = errMsg;
     // Fallback
-    profile.value = profileData.profile;
-    links.value = profileData.links;
+    profile.value = typedMockData.profile;
+    links.value = typedMockData.links;
     
-    const savedTheme = localStorage.getItem('user-theme') as Theme;
-    const initialTheme = (savedTheme && allowedThemes.includes(savedTheme)) ? savedTheme : 'clean-light';
+    const savedTheme = localStorage.getItem('user-theme') as ThemeId | null;
+    const initialTheme: ThemeId = (savedTheme && allowedThemes.includes(savedTheme)) ? savedTheme : 'clean-light';
     theme.value = initialTheme;
     document.documentElement.setAttribute('data-theme', initialTheme);
   } finally {
@@ -280,8 +281,8 @@ async function loadData() {
   }
 }
 
-let profileChannel: any = null;
-let linksChannel: any = null;
+let profileChannel: RealtimeChannel | null = null;
+let linksChannel: RealtimeChannel | null = null;
 
 const handleStorageChange = (e: StorageEvent) => {
   if (e.key === 'cms-profile' || e.key === 'cms-links' || e.key === 'cms-settings') {
@@ -291,7 +292,7 @@ const handleStorageChange = (e: StorageEvent) => {
 
 onMounted(async () => {
   // 1. Read from localStorage if running outside of CMS context but want to preview
-  const savedTheme = localStorage.getItem('user-theme') as Theme;
+  const savedTheme = localStorage.getItem('user-theme') as ThemeId | null;
   if (savedTheme && allowedThemes.includes(savedTheme)) {
     theme.value = savedTheme;
   }

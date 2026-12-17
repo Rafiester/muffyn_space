@@ -27,14 +27,6 @@ const setCookie = (name: string, value: string, maxAgeSeconds: number) => {
   }
 };
 
-const getCookie = (name: string): string | null => {
-  if (typeof window === 'undefined') return null;
-  const matches = document.cookie.match(new RegExp(
-    "(?:^|; )" + name.replace(/([\.$?*|{}\(\)\[\]\\\/\+^])/g, '\\$1') + "=([^;]*)"
-  ));
-  return matches ? decodeURIComponent(matches[1]) : null;
-};
-
 onMounted(() => {
   mounted.value = true;
 });
@@ -143,16 +135,19 @@ const handleLogin = async (e: Event) => {
           if (userData) {
             userRole = userData.role;
           }
-        } catch (e) {}
+        } catch (_e) {
+          // Optional role lookup failure falls back to default Admin role
+        }
 
         trackLastLogin(userRole, data.session.user.email || 'admin@example.com');
         localStorage.setItem('admin-session', 'true');
         router.push('/th3w3b4dm1n');
         return;
       }
-    } catch (err: any) {
-      console.warn("Supabase auth error:", err.message);
-      error.value = err.message || 'Invalid credentials. Please try again.';
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn("Supabase auth error:", message);
+      error.value = message || 'Invalid credentials. Please try again.';
       loading.value = false;
       return;
     }

@@ -1,27 +1,17 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
-
-type Theme = 'clean-light' | 'pitch-dark' | 'retro' | 'fluent' | 'solarized' | 'electric';
-
-interface Settings {
-  active_theme: Theme;
-  meta_title?: string;
-  meta_description?: string;
-  electricAccentColor?: string;
-  faviconUrl?: string;
-}
+import type { CmsSettings } from '../../../types/cms';
 
 const props = defineProps<{
-  settings: Settings;
+  settings: CmsSettings;
 }>();
 
 const emit = defineEmits<{
-  (e: 'change', key: keyof Settings, value: string): void;
+  (e: 'change', key: keyof CmsSettings, value: string): void;
 }>();
 
 const selectedFile = ref<File | null>(null);
 const showCropper = ref(false);
-const showPreview = ref(false);
 const showRemoveConfirm = ref(false);
 
 const handleFileInput = (e: Event) => {

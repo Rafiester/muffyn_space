@@ -8,7 +8,8 @@
 - **Core Philosophy**:
   - Full control over visual appearance, themes, layout, content, and administrative CMS.
   - Zero dependence on SaaS link-in-bio platforms, artificial feature paywalls, or subscription lock-in.
-  - Keep architecture pragmatic and proportionate to a personal link-in-bio platform (do **not** introduce multi-tenant SaaS, billing, teams, or enterprise abstractions unless explicitly requested by the owner).
+  - Keep architecture pragmatic and proportionate to a personal link-in-bio platform (do **not** introduce multi-tenant SaaS, billing, teams, heavy testing frameworks, or enterprise abstractions unless explicitly requested by the owner).
+  - Follow the **minimal dependency policy** in [AGENTS.md](../AGENTS.md): prefer native browser APIs, Vue, Nuxt, and existing packages over adding new dependencies.
 
 ## 2. Existing Capabilities (Phase 0 Verified in Codebase)
 

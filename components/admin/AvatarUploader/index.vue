@@ -137,7 +137,7 @@ const handleSaveCrop = () => {
 
     const base64 = outputCanvas.toDataURL('image/jpeg', 0.90);
     emit('crop', base64);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error(err);
     errorMessage.value = 'Failed to generate cropped image.';
   } finally {

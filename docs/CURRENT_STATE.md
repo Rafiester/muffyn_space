@@ -1,7 +1,7 @@
 # Current State Handoff (`CURRENT_STATE.md`)
 
-**Phase**: Phase 0 — Repository Audit, Documentation & Safe Cleanup (**Complete**)
-**Next Stage**: Awaiting explicit owner decisions and direction before Phase 1+.
+**Phase**: Phase 0.1 — Development Foundation, Dependency Stabilization, ESLint & Vue Type Safety (**Complete**)
+**Next Stage**: Awaiting owner review before Phase 0.2 (Authentication & Database Security).
 
 ---
 
@@ -16,10 +16,10 @@
 
 | Check | Status | Notes |
 |---|---|---|
-| `npm ci` | **FAIL** | `package-lock.json` missing `@emnapi/runtime@1.11.3` peer dep of optional `@napi-rs/wasm-runtime@1.1.6`. `npm install --package-lock=false` installed 797 packages cleanly without touching the lockfile. |
-| `npm run lint` | **FAIL** | `eslint` `9.39.5` fails (exit 2): no `eslint.config.(js|mjs|cjs)` exists. |
-| `npx nuxi typecheck` | **FAIL** | `vue-tsc` is not installed (exit 1). `npx tsc --noEmit` exits 0 but checks `.ts` files only, ignoring `.vue` templates/scripts. |
-| Automated tests | **NONE** | No test runner (`vitest`, `playwright`, `@nuxt/test-utils`) or test files exist. |
+| `npm ci` | **PASS** *(repaired in Phase 0.1)* | Lockfile resynchronized (`@emnapi/runtime` optional/peer resolution fixed); `npm ci` now installs reproducibly and triggers `postinstall: nuxt prepare`. |
+| `npm run lint` | **PASS** *(fixed in Phase 0.1)* | ESLint 9 flat config (`eslint.config.mjs`) with `eslint-plugin-vue` + `typescript-eslint`; 0 errors, 0 warnings across `.ts`/`.vue`/`.js`/`.mjs`. |
+| `npm run typecheck` | **PASS** *(fixed in Phase 0.1)* | `nuxt typecheck` via `vue-tsc` validates `.ts` and `.vue` SFCs with 0 errors. |
+| Automated tests | **NONE (by design)** | Kept lightweight per owner's minimal dependency policy (no Playwright/Vitest/Jest added). |
 | `npm run build` | **PASS** | Nitro `node-server` build succeeds (~12.2s pre-cleanup; verified post-cleanup). |
 | `npm run generate` | **PASS (with caveats)** | Static build succeeds (~8.3s), emits 1 Nitro `cache-driver.js` warning, and prerenders `/th3w3b4dm1n/index.html` as a permanent `<meta http-equiv="refresh" content="0; url=/th3w3b4dm1n/login">` redirect. |
 | `npm run dev` | **PASS** | Vite + Nitro dev server starts on `http://localhost:3000/`. |
@@ -41,10 +41,9 @@
 
 ## 5. High-Priority Functional & UI Bugs Found
 
-- `CmsMain/index.vue` & `ProfileEditor/index.vue`: `Theme` TypeScript union omits `'electric'`.
+- *(Resolved in Phase 0.1)* `CmsMain/index.vue` & `ProfileEditor/index.vue` now share `ThemeId` (including `'electric'`) via `types/cms.ts`, and `LinkEditorItem/index.vue` L69 `className` was fixed to `class`.
 - `FrontendMain/index.vue` (L175): Local mode does **not** filter out `is_active === false` links (unpublished links remain visible on `/` in local mode).
 - `FrontendMain/index.vue` (L185, L232): `localStorage.getItem('user-theme')` always overrides CMS `active_theme`.
-- `components/admin/LinkEditorItem/index.vue` (L69): React `className` attribute used instead of `class` on link title `<input>`.
 - `components/profile/ProfileHeader/index.vue`: References undefined CSS vars (`--accent-gradient`, `--accent-bg`, `--accent-text`) and relies on OS-coupled Tailwind `dark:*` classes.
 - `components/profile/ProfileFooter/index.vue`: Hardcodes `RAFIESTER` instead of reading `name` prop.
 - **SSR & SEO Gap**: `FrontendMain` blocks rendering behind `v-if="!mounted || loading"` and loads data only in `onMounted()`, causing static/SSR HTML to output `<title>Personal Space</title>` and a loading spinner with no profile content or links, plus a broken `/favicon.ico` reference.

@@ -2,38 +2,9 @@
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
 import profileData from '../../../data/mockData.json';
 import { supabase, hasSupabaseConfig } from '../../../lib/supabase';
+import type { CmsSettings, LinkItem, ProfileData, SocialsMap, ThemeId, UserRole } from '../../../types/cms';
 
-
-type Theme = 'clean-light' | 'pitch-dark' | 'retro' | 'fluent' | 'solarized';
 type TabType = 'dashboard' | 'home' | 'about' | 'settings' | 'users';
-
-interface SocialCard {
-  url: string;
-  icon: string;
-}
-
-interface Profile {
-  name: string;
-  title: string;
-  bio: string;
-  avatar: string;
-  active_theme: Theme;
-  meta_title?: string;
-  meta_description?: string;
-  electricAccentColor?: string;
-  faviconUrl?: string;
-  socials: Record<string, SocialCard | string> | any;
-}
-
-interface LinkItem {
-  id: string;
-  title: string;
-  description: string;
-  url: string;
-  icon: string;
-  featured: boolean;
-  is_active?: boolean;
-}
 
 interface DbLinkItem {
   id: string;
@@ -55,7 +26,19 @@ const mobileSidebarOpen = ref(false);
 // Tab State
 const activeTab = ref<TabType>('dashboard');
 
-const migrateSocials = (rawSocials: any) => {
+interface LegacySocialsShape {
+  github?: string;
+  twitter?: string;
+  linkedin?: string;
+  email?: string;
+  meta_title?: string | null;
+  meta_description?: string | null;
+  favicon_url?: string | null;
+  card1?: unknown;
+  card2?: unknown;
+}
+
+const migrateSocials = (rawSocials: (SocialsMap & LegacySocialsShape) | null | undefined): SocialsMap => {
   if (!rawSocials) return profileData.profile.socials;
   if (rawSocials.card1 || rawSocials.card2 || typeof rawSocials.github === 'undefined') {
     return rawSocials;
@@ -71,7 +54,7 @@ const migrateSocials = (rawSocials: any) => {
 };
 
 // Profile State
-const profile = ref<Profile>({
+const profile = ref<ProfileData>({
   name: '',
   title: '',
   bio: '',
@@ -114,7 +97,7 @@ const totalLinksCount = computed(() => links.value.length);
 const activeLinksCount = computed(() => links.value.filter(l => l.is_active !== false).length);
 
 const currentUserEmail = ref<string | null>(null);
-const currentUserRole = ref<'Super Admin' | 'Admin'>('Admin');
+const currentUserRole = ref<UserRole>('Admin');
 const lastLoginTime = ref<string | null>(null);
 const loginHistory = ref<{ role: string; email: string; timestamp: string }[]>([]);
 
@@ -131,7 +114,9 @@ const formatSessionTimeOnly = (isoString: string) => {
       if (tzPart) {
         tz = tzPart.value;
       }
-    } catch (e) {}
+    } catch (_e) {
+      // Fallback to default timezone label
+    }
 
     const todayStr = new Date().toDateString();
     if (date.toDateString() === todayStr) {
@@ -140,23 +125,8 @@ const formatSessionTimeOnly = (isoString: string) => {
       const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
       return `${day}, ${hours}.${minutes} ${tz}`;
     }
-  } catch (e) {
+  } catch (_e) {
     return 'N/A';
-  }
-};
-
-const formatLastLogin = (isoString: string | null) => {
-  if (!isoString) return 'First Session';
-  try {
-    const date = new Date(isoString);
-    return date.toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  } catch (e) {
-    return 'First Session';
   }
 };
 
@@ -174,7 +144,7 @@ const showToast = (message: string, type: 'success' | 'error') => {
 const getCookie = (name: string): string | null => {
   if (typeof window === 'undefined') return null;
   const matches = document.cookie.match(new RegExp(
-    "(?:^|; )" + name.replace(/([\.$?*|{}\(\)\[\]\\\/\+^])/g, '\\$1') + "=([^;]*)"
+    "(?:^|; )" + name.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1') + "=([^;]*)"
   ));
   return matches ? decodeURIComponent(matches[1]) : null;
 };
@@ -185,15 +155,15 @@ const deleteCookie = (name: string) => {
   }
 };
 
-const safeBase64UrlDecode = (str: string): any => {
+const safeBase64UrlDecode = (str: string): { exp?: number; sub?: string } => {
   let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
   while (base64.length % 4) {
     base64 += '=';
   }
   if (typeof atob === 'function') {
-    return JSON.parse(atob(base64));
+    return JSON.parse(atob(base64)) as { exp?: number; sub?: string };
   } else if (typeof Buffer !== 'undefined') {
-    return JSON.parse(Buffer.from(base64, 'base64').toString('utf-8'));
+    return JSON.parse(Buffer.from(base64, 'base64').toString('utf-8')) as { exp?: number; sub?: string };
   }
   throw new Error("Base64 decoding not supported in this environment");
 };
@@ -209,7 +179,7 @@ const isTokenExpired = (token: string | null): boolean => {
       return decoded.exp < now;
     }
     return false;
-  } catch (e) {
+  } catch (_e) {
     return true;
   }
 };
@@ -221,12 +191,12 @@ const checkLocalBypass = (token: string | null): boolean => {
     if (parts.length !== 3) return false;
     const decoded = safeBase64UrlDecode(parts[1]);
     return decoded.sub === 'local-admin-uid-12345';
-  } catch (e) {
+  } catch (_e) {
     return false;
   }
 };
 
-let expiryCheckInterval: any = null;
+let expiryCheckInterval: ReturnType<typeof setInterval> | null = null;
 
 // Authentication & Initial Load
 onMounted(async () => {
@@ -280,7 +250,7 @@ onMounted(async () => {
             return;
           }
         }
-      } catch (e: any) {
+      } catch (e: unknown) {
         console.error("Error setting Supabase session on mount:", e);
       }
     }
@@ -320,7 +290,7 @@ onMounted(async () => {
           electricAccentColor: profileData.settings?.electricAccentColor || undefined,
           faviconUrl: '',
           socials: migrateSocials(profileData.profile.socials)
-        } as Profile;
+        } as ProfileData;
       }
 
       if (localLinks) {
@@ -364,7 +334,17 @@ onMounted(async () => {
         }
       }
 
-      let dbProfile: any = null;
+      interface DbProfileRow {
+        id: string;
+        display_name?: string;
+        title?: string;
+        bio?: string;
+        avatar_url?: string;
+        active_theme?: ThemeId;
+        electric_accent_color?: string;
+        socials?: SocialsMap & LegacySocialsShape;
+      }
+      let dbProfile: DbProfileRow | null = null;
       const { data, error: profileErr } = await supabase
         .from('profiles')
         .select('*')
@@ -442,26 +422,27 @@ onMounted(async () => {
           }));
         }
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Supabase load error detail:", err);
+      const errObj = (typeof err === 'object' && err !== null ? err : {}) as Record<string, unknown>;
       let errMsg = 'Unknown error';
       if (err) {
         if (typeof err === 'string') {
           errMsg = err;
-        } else if (err.message) {
-          errMsg = err.message;
-          if (err.details) errMsg += ` (${err.details})`;
-        } else if (err.error_description) {
-          errMsg = err.error_description;
+        } else if (typeof errObj.message === 'string') {
+          errMsg = errObj.message;
+          if (errObj.details) errMsg += ` (${String(errObj.details)})`;
+        } else if (typeof errObj.error_description === 'string') {
+          errMsg = errObj.error_description;
         } else {
           try {
-            const keys = Object.keys(err);
+            const keys = Object.keys(errObj);
             if (keys.length > 0) {
-              errMsg = keys.map(k => `${k}: ${typeof err[k] === 'object' ? JSON.stringify(err[k]) : err[k]}`).join(', ');
+              errMsg = keys.map(k => `${k}: ${typeof errObj[k] === 'object' ? JSON.stringify(errObj[k]) : String(errObj[k])}`).join(', ');
             } else {
               errMsg = String(err);
             }
-          } catch (e) {
+          } catch (_e) {
             errMsg = String(err);
           }
         }
@@ -494,7 +475,7 @@ onMounted(async () => {
           electricAccentColor: profileData.settings?.electricAccentColor || undefined,
           faviconUrl: '',
           socials: migrateSocials(profileData.profile.socials)
-        } as Profile;
+        } as ProfileData;
       }
 
       if (localLinks) {
@@ -512,7 +493,7 @@ onMounted(async () => {
 });
 
 // Handle updates to profile fields
-const handleProfileChange = (key: keyof Profile, value: any) => {
+const handleProfileChange = (key: keyof ProfileData, value: ProfileData[keyof ProfileData]) => {
   profile.value = {
     ...profile.value,
     [key]: value
@@ -521,7 +502,7 @@ const handleProfileChange = (key: keyof Profile, value: any) => {
 
 // Handle updates to settings fields (theme & meta & favicon)
 const handleSettingsChange = (
-  key: 'active_theme' | 'meta_title' | 'meta_description' | 'electricAccentColor' | 'faviconUrl',
+  key: keyof CmsSettings,
   value: string
 ) => {
   profile.value = {
@@ -531,7 +512,7 @@ const handleSettingsChange = (
 };
 
 // Handle updates to socials
-const handleSocialChange = (key: string, value: any) => {
+const handleSocialChange = (key: string, value: SocialsMap[string]) => {
   profile.value = {
     ...profile.value,
     socials: {
@@ -542,7 +523,7 @@ const handleSocialChange = (key: string, value: any) => {
 };
 
 // Handle changes to a specific link
-const handleLinkChange = (index: number, key: keyof LinkItem, value: any) => {
+const handleLinkChange = (index: number, key: keyof LinkItem, value: LinkItem[keyof LinkItem]) => {
   const updated = [...links.value];
   updated[index] = {
     ...updated[index],
@@ -613,8 +594,8 @@ const saveAllChanges = async () => {
           if (insertErr) throw insertErr;
         }
       }
-    } catch (e: any) {
-      console.error("Failed to dynamically load or create profile ID:", e.message);
+    } catch (e: unknown) {
+      console.error("Failed to dynamically load or create profile ID:", e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -718,26 +699,27 @@ const saveAllChanges = async () => {
         is_active: link.is_active !== false
       }));
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Supabase save error detail:", err);
+    const errObj = (typeof err === 'object' && err !== null ? err : {}) as Record<string, unknown>;
     let errMsg = 'Unknown error';
     if (err) {
       if (typeof err === 'string') {
         errMsg = err;
-      } else if (err.message) {
-        errMsg = err.message;
-        if (err.details) errMsg += ` (${err.details})`;
-      } else if (err.error_description) {
-        errMsg = err.error_description;
+      } else if (typeof errObj.message === 'string') {
+        errMsg = errObj.message;
+        if (errObj.details) errMsg += ` (${String(errObj.details)})`;
+      } else if (typeof errObj.error_description === 'string') {
+        errMsg = errObj.error_description;
       } else {
         try {
-          const keys = Object.keys(err);
+          const keys = Object.keys(errObj);
           if (keys.length > 0) {
-            errMsg = keys.map(k => `${k}: ${typeof err[k] === 'object' ? JSON.stringify(err[k]) : err[k]}`).join(', ');
+            errMsg = keys.map(k => `${k}: ${typeof errObj[k] === 'object' ? JSON.stringify(errObj[k]) : String(errObj[k])}`).join(', ');
           } else {
             errMsg = String(err);
           }
-        } catch (e) {
+        } catch (_e) {
           errMsg = String(err);
         }
       }
@@ -791,8 +773,8 @@ onBeforeUnmount(() => {
         <!-- Modal Dialog Card -->
         <div class="bg-[#1e1d23] border border-white/[0.04] rounded-2xl w-full max-w-sm p-6 shadow-2xl relative z-10 animate-fadeIn text-center">
           <div class="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-4">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" class="w-6 h-6">
-              <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.34 9m-4.72 0-.34-9m9.96-3.243a3.003 3.003 0 0 0-3-2.731H12h-1.682a3.003 3.003 0 0 0-3 2.731M19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H8.25A2.25 2.25 0 0 1 6 18.75V14m12-6.875h-12" />
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.34 9m-4.72 0-.34-9m9.96-3.243a3.003 3.003 0 0 0-3-2.731H12h-1.682a3.003 3.003 0 0 0-3 2.731M19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H8.25A2.25 2.25 0 0 1 6 18.75V14m12-6.875h-12" />
             </svg>
           </div>
           <h3 class="text-base font-bold text-white mb-2">Delete "{{ deleteTargetIndex !== null ? (links[deleteTargetIndex]?.title || 'this item') : '' }}"?</h3>
@@ -1027,7 +1009,7 @@ onBeforeUnmount(() => {
         <div v-else-if="activeTab === 'settings'" class="animate-fadeIn">
           <AdminSettingsEditor 
             :settings="{
-              active_theme: profile.active_theme,
+              active_theme: profile.active_theme || 'clean-light',
               meta_title: profile.meta_title,
               meta_description: profile.meta_description,
               electricAccentColor: profile.electricAccentColor,

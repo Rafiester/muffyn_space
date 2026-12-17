@@ -6,7 +6,10 @@
 
 ## Recommended Phase Sequence
 
-### Phase 1 — Security, Auth & Database Foundations *(Recommended First Before Any Deployment)*
+### Phase 0.1 — Development Foundation & Tooling *(Completed)*
+- Stabilized `package-lock.json` (`npm ci` passing), removed redundant `@nuxtjs/supabase`, `@nuxtjs/tailwindcss`, and `vite` packages, applied compatible `npm audit fix` patches (`0` production advisories), configured ESLint 9 (`eslint.config.mjs`) and `vue-tsc` (`npm run typecheck`), and extracted shared `types/cms.ts`.
+
+### Phase 0.2 / Phase 1 — Security, Auth & Database Foundations *(Recommended Next)*
 - **Authentication & Security** ([AUD-01..05], [SEC-01..07]):
   - Remove hardcoded `admin`/`admin` fallback and Autofill card from production builds (optionally gate demo mode behind `import.meta.dev`).
   - Replace forged client JWTs (`generateRealJWT`) with verified Supabase Auth sessions (`HttpOnly` cookies or server-side verification) and add `supabase.auth.signOut()` on logout.

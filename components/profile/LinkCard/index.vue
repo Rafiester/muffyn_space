@@ -1,19 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import ElectricBorder from '../../ui/ElectricBorder/index.vue';
-
-interface LinkItem {
-  id: string;
-  title: string;
-  description: string;
-  url: string;
-  icon: string;
-  featured: boolean;
-}
+import type { LinkItem, ThemeId } from '../../../types/cms';
 
 const props = defineProps<{
   link: LinkItem;
-  theme: 'clean-light' | 'pitch-dark' | 'retro' | 'fluent' | 'solarized' | 'electric';
+  theme: ThemeId;
   electricAccentColor?: string;
 }>();
 
