@@ -81,7 +81,7 @@ onBeforeUnmount(() => {
   <aside
     aria-label="Primary CMS navigation"
     :class="[
-      'fixed top-0 left-0 h-full w-[240px] z-50 lg:static lg:z-auto lg:h-full lg:min-h-0 bg-[var(--cms-sidebar)] border-r border-[var(--cms-border-subtle)] flex flex-col overscroll-contain transition-transform duration-200 ease-out',
+      'fixed top-0 left-0 h-full w-[240px] z-50 lg:static lg:z-auto lg:h-full lg:min-h-0 lg:overflow-hidden bg-[var(--cms-sidebar)] border-r border-[var(--cms-border-subtle)] flex flex-col overscroll-contain transition-transform duration-200 ease-out',
       mobileOpen ? 'translate-x-0 shadow-[var(--cms-shadow-overlay)]' : '-translate-x-full lg:translate-x-0'
     ]"
   >
@@ -121,7 +121,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Navigation Groups (Explicit Full-Width Vertical Rows) -->
-    <nav class="flex-1 overflow-y-auto cms-scrollbar px-3 py-5 flex flex-col gap-6">
+    <nav class="flex-1 min-h-0 overflow-y-auto cms-scrollbar px-3 py-5 flex flex-col gap-6">
       <div v-for="group in navGroups" :key="group.label" class="flex flex-col gap-2">
         <div class="px-3 text-[12px] leading-[16px] font-medium text-[var(--cms-text-subtle)]">
           {{ group.label }}

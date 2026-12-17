@@ -91,10 +91,10 @@ const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#101214' : '
 useHead({
   title: 'Admin CMS | Muffyn Space',
   htmlAttrs: {
-    class: 'cms-html',
+    class: 'cms-html cms-app-html',
   },
   bodyAttrs: {
-    class: 'cms-body',
+    class: 'cms-body cms-app-body',
   },
   meta: [
     { name: 'theme-color', content: themeColorMeta },
