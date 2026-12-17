@@ -12,7 +12,7 @@
     }
   },
   "settings": {
-    "electricAccentColor": "#63B7B7"
+    "accentColor": "#63B7B7"
   },
   "links": [
     {

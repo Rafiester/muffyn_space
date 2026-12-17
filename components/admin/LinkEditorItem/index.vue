@@ -125,7 +125,7 @@ const handleSummaryClick = () => {
     :class="[
       'cms-surface-card rounded-[10px] scroll-mt-4 scroll-mb-6 transition-[border-color,background-color,box-shadow] duration-200',
       isHighlighted
-        ? 'border-[var(--cms-primary)] ring-2 ring-[var(--cms-focus-ring-soft)]'
+        ? 'border-[var(--cms-focus)] ring-2 ring-[var(--cms-focus-ring-soft)]'
         : expanded
           ? 'border-[var(--cms-border-default)]'
           : '',
@@ -410,7 +410,7 @@ const handleSummaryClick = () => {
               stroke="currentColor"
               :class="[
                 'w-[18px] h-[18px] transition-transform duration-150',
-                expanded ? 'rotate-180 text-[var(--cms-primary)]' : 'text-[var(--cms-text-subtle)]'
+                expanded ? 'rotate-180 text-[var(--cms-primary-text)]' : 'text-[var(--cms-text-subtle)]'
               ]"
               aria-hidden="true"
             >

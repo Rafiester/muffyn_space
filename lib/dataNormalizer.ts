@@ -1,12 +1,11 @@
+import { normalizeGlass } from './liquidGlass';
 import profileData from '../data/mockData.json';
+import { DEFAULT_ACCENT_COLOR, normalizeAccentColor } from './accentColor';
 import { getSocialCardEntries, SOCIAL_CARD_KEYS } from './logoRegistry';
 import { normalizePublicFont } from './publicFonts';
 import {
-  DEFAULT_PUBLIC_ACCENT,
-  normalizeHexColor,
-} from './validation';
-import {
   ALLOWED_THEMES,
+  type CleanLightLayout,
   type LinkItem,
   type ProfileData,
   type SocialCard,
@@ -17,6 +16,7 @@ import {
 export interface MockDataShape {
   profile: ProfileData;
   settings?: {
+    accentColor?: string;
     electricAccentColor?: string;
     activeTheme?: ThemeId;
   };
@@ -36,6 +36,10 @@ interface LegacySocialsShape {
   font_family?: string | null;
   card1?: unknown;
   card2?: unknown;
+}
+
+export function normalizeCleanLightLayout(raw: unknown): CleanLightLayout {
+  return raw === 'list' ? 'list' : 'bento';
 }
 
 export function normalizeTheme(raw: unknown, fallback: ThemeId = 'clean-light'): ThemeId {
@@ -75,17 +79,21 @@ export function migrateSocials(
 }
 
 export function normalizeProfile(raw: Record<string, unknown> | null | undefined): ProfileData {
+  const defaultAccent = normalizeAccentColor(
+    typedMockData.settings?.accentColor ?? typedMockData.settings?.electricAccentColor,
+    DEFAULT_ACCENT_COLOR,
+  );
+
   if (!raw || typeof raw !== 'object') {
     return {
       ...typedMockData.profile,
+      liquidGlass: normalizeGlass(),
       active_theme: normalizeTheme(typedMockData.settings?.activeTheme, 'clean-light'),
       fontFamily: normalizePublicFont(typedMockData.profile?.fontFamily),
+      cleanLightLayout: 'bento',
+      accentColor: defaultAccent,
       meta_title: '',
       meta_description: '',
-      electricAccentColor: normalizeHexColor(
-        typedMockData.settings?.electricAccentColor,
-        DEFAULT_PUBLIC_ACCENT,
-      ),
       faviconUrl: '',
       socials: migrateSocials(typedMockData.profile.socials),
     };
@@ -94,6 +102,10 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
   const rawSocials = (raw.socials && typeof raw.socials === 'object'
     ? raw.socials
     : null) as (SocialsMap & LegacySocialsShape) | null;
+
+  const socials = migrateSocials(rawSocials);
+  delete socials.liquid_glass;
+  delete socials.clean_light_layout;
 
   const metaTitle =
     typeof raw.meta_title === 'string'
@@ -116,19 +128,25 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
         ? rawSocials.favicon_url
         : '';
 
-  const defaultElectricAccent = normalizeHexColor(
-    typedMockData.settings?.electricAccentColor,
-    DEFAULT_PUBLIC_ACCENT,
-  );
-  const electricAccent =
-    typeof raw.electricAccentColor === 'string' && raw.electricAccentColor.trim()
-      ? normalizeHexColor(raw.electricAccentColor, defaultElectricAccent)
-      : typeof raw.electric_accent_color === 'string' && raw.electric_accent_color.trim()
-        ? normalizeHexColor(raw.electric_accent_color, defaultElectricAccent)
-        : defaultElectricAccent;
+  const rawAccent =
+    typeof raw.accentColor === 'string' && raw.accentColor.trim()
+      ? raw.accentColor
+      : typeof raw.accent_color === 'string' && raw.accent_color.trim()
+        ? raw.accent_color
+        : typeof raw.electricAccentColor === 'string' && raw.electricAccentColor.trim()
+          ? raw.electricAccentColor
+          : typeof raw.electric_accent_color === 'string' && raw.electric_accent_color.trim()
+            ? raw.electric_accent_color
+            : null;
+  const accentColor = rawAccent
+    ? normalizeAccentColor(rawAccent, defaultAccent)
+    : defaultAccent;
 
   const fontFamily = normalizePublicFont(
     raw.fontFamily ?? raw.font_family ?? rawSocials?.font_family
+  );
+  const cleanLightLayout = normalizeCleanLightLayout(
+    raw.cleanLightLayout ?? raw.clean_light_layout ?? rawSocials?.clean_light_layout
   );
 
   return {
@@ -138,11 +156,13 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
     avatar: typeof raw.avatar === 'string' ? raw.avatar : typeof raw.avatar_url === 'string' ? raw.avatar_url : '',
     active_theme: normalizeTheme(raw.active_theme ?? raw.activeTheme, 'clean-light'),
     fontFamily,
+    cleanLightLayout,
+    liquidGlass: normalizeGlass(raw.liquidGlass ?? rawSocials?.liquid_glass),
+    accentColor,
     meta_title: metaTitle,
     meta_description: metaDescription,
-    electricAccentColor: electricAccent,
     faviconUrl,
-    socials: migrateSocials(rawSocials),
+    socials,
   };
 }
 

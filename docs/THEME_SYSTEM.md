@@ -4,88 +4,62 @@
 
 ---
 
-## 1. Verified Available Themes (6 Total)
+## 1. Phase 2.0–2.1 Public Themes
 
-| Theme ID | Display Label (`ThemeToggle` / `SettingsEditor`) | CSS Selector | Typography | Surface & Card Style | Special Mechanics |
-|---|---|---|---|---|---|
-| `clean-light` | `Clean Light` / `Clean Light (Default)` | `:root` | `'Inter', sans-serif` *(not imported)* | `#ffffff` bg, `#ffffff` card, `1px #e5e7eb`, `12px` radius | Default fallback theme |
-| `pitch-dark` | `Pitch Dark` | `[data-theme="pitch-dark"]` | `'Inter', sans-serif` *(not imported)* | `#000000` bg, `#0a0a0a` card, `1px #222222`, `8px` radius | White hover border + subtle white glow |
-| `retro` | `90s Retro` | `[data-theme="retro"]` | `'Space Mono', monospace` | `#fde047` bg + `.retro-grid`, `#ffffff` card (`bg-cyan-200` when featured), `3px #000`, `0px` radius, `6px` hard shadow | Extensive component-level `isRetro` overrides in `ProfileHeader`, `LinkCard`, `ProfileFooter`, `ThemeToggle` |
-| `fluent` | `Fluent Glass` / `Fluent Design (Glassmorphism)` | `[data-theme="fluent"]` | `'Outfit', sans-serif` | `#0d061f` + dual radial glow, `rgba(255,255,255,0.05)` + `blur(16px)`, `16px` radius | Scale `1.02` hover |
-| `solarized` | `Solarized Dark` | `[data-theme="solarized"]` | `'Space Mono', monospace` | `#002b36` bg, `#073642` card, `1px #586e75`, `6px` radius | `#2aa198` cyan-teal hover border |
-| `electric` | `Electric Border` | `[data-theme="electric"]` | `'Outfit', sans-serif` | `#030712` bg, `bg-zinc-900/90` card, `16px` radius | Wraps `ProfileHeader` & `LinkCard` in `<ElectricBorder />` canvas; consumes isolated `--electric-custom-accent` (`#63B7B7` fallback) |
+| Stored ID | Previous name | Current name | Default type | Layout and global accent |
+|---|---|---|---|---|
+| `clean-light` | Clean Light | Clean Light | Plus Jakarta Sans | Soft bento or classic vertical list (`Bento Grid` / `Classic List` configured in CMS `Layout Style`, defaulting to `bento`) on `#F3F5F8`, two columns from 320px in Bento mode, full-width pastel featured tiles, `824px` container (`760px` inner), zero Aurora wallpaper requests |
+| `pitch-dark` | Pitch Dark | Pitch Dark | Existing system fallback | Existing high-contrast cards and accent highlights |
+| `retro` | 90s Retro | Studio Poster | Space Grotesk | Split headline (`64–68px` desktop) and grayscale portrait (`min(35%, 180px)`, `aspect-ratio: 4/5`, max `180×225px`), `16–18px` social icons, ruled list (`20px` titles, `13–14px` descriptions) on `#F5F5F3`, solid accent with calculated foreground, `640px` max container |
+| `fluent` | Fluent Glass | Liquid Glass | DM Sans | Full-page Aurora or custom wallpaper with 9-point position, independent background blur (`0–30px`), brightness (`30–120%`), glass blur (`0–40px`), glass transparency (`0–95%`), auto/light/dark text contrast, floating social dock, frosted rows with accent stars and opaque fallback, `784px` container (`720px` inner) |
+| `solarized` | Solarized Dark | Field Notes | Poppins | Dotted `#E5EDDF` paper, taped portrait, ivory strips with pastel marker, `704px` container (`640px` inner) |
+| `electric` | Electric Border | Electric Border | Existing Outfit/system stack | Lazy canvas glow follows the global accent |
 
----
+## 2. Rendering and content
 
-## 2. Theme Token & TypeScript Discrepancy Matrix
+`lib/themeCatalog.ts` uses the six allowed IDs in their existing order for the switcher, CMS dashboard names and Appearance previews. The CSS miniatures receive the profile name and draft accent tokens. They instantiate no public page or canvas.
 
-| Artifact | Themes Supported | Discrepancy / Bug |
-|---|---|---|
-| `assets/css/globals.css` | `clean-light`, `pitch-dark`, `retro`, `fluent`, `solarized`, `electric` | Missing `--accent-gradient`, `--accent-bg`, `--accent-text` used in `ProfileHeader`. Imports `Syne` (unused) instead of `Inter`. |
-| `FrontendMain/index.vue` | All 6 (`allowedThemes` & `Theme`) | Expects `profileData.settings?.activeTheme` which is missing from `data/mockData.json`. Default `electricAccentColor` is `'#6366f1'`. |
-| `ThemeToggle/index.vue` | All 6 (`Theme` & `themeOptions`) | Option buttons & FAB trigger lack explicit `pitch-dark` branch; fallback uses `dark:*` (OS dark mode!). `electric` fallback uses `'#10b981'`. |
-| `ProfileHeader/index.vue` | All 6 (`Theme` prop) | `isDark` computed property is unused; social buttons & avatar border rely on OS `dark:*`; uses undefined CSS variables. |
-| `LinkCard/index.vue` | All 6 (`Theme` prop) | Sets unused `--hover-glow` / `--hover-border` inline variables; defaults `electric` accent to `'#10b981'`. |
-| `SettingsEditor/index.vue` | All 6 (`Theme` & `<select>`) | Displays all 6 options and shows `electricAccentColor` picker when `active_theme === 'electric'`. |
-| `CmsMain/index.vue` (L7) | **5 only** (`clean-light`, `pitch-dark`, `retro`, `fluent`, `solarized`) | **Missing `'electric'` from TypeScript `Theme` union!** Works at runtime only because Vue doesn't check types without `vue-tsc`. |
-| `ProfileEditor/index.vue` (L4) | **5 only** | **Missing `'electric'` from `Theme` union** (and `socials` type conflicts with runtime object). |
-| `docs/schema.sql` (L13) | Default `'clean-light'` | Valid default, no CHECK constraint. |
-| `docs/supabase_setup.sql` (L13, L57) | Default & seed `'minimalist'` | **`'minimalist'` does not exist** in CSS or `allowedThemes` (falls back silently to `'clean-light'`). |
+`FrontendMain` owns the SSR payload, SEO, local overrides, font selection and accent tokens. ProfileHeader and LinkCard reuse the social and Master Logo registry. Studio Poster omits built-in link symbols and keeps custom images. `ProfileFooter` displays the shared global copyright `© 2026 Rafi Ramadhan` across all six themes without uppercase conversion.
 
----
+The public route imports `assets/css/themes/profile.css` and its four stylesheets. Link order and focus order follow the active payload. Long text wraps. The switcher sits by the footer through 1060px, then floats in the desktop margin. The aurora is one non-repeating local SVG across the page and appears only on Liquid Glass and its CMS preview. Existing local font files supply theme defaults and explicit overrides. Only Electric's default requests Outfit externally.
 
-## 3. Theme Persistence & Resolution Priority
+## 3. Persistence & Phase 2.1 Customization
 
-Currently in `FrontendMain/index.vue` (`L184–192` & `L230–241`):
-
-```text
-Priority 1: localStorage.getItem('user-theme')   (visitor local override)
-Priority 2: profile.active_theme / DB active_theme (CMS setting)
-Priority 3: profileData.settings?.activeTheme    (not present in mockData.json)
-Priority 4: 'clean-light'
-```
-
-- **Observed Issue**: Once a visitor (or the owner testing locally) clicks any theme in `ThemeToggle`, `user-theme` is saved in `localStorage`. On subsequent reloads, `FrontendMain` always prioritizes `user-theme` over `active_theme` from CMS/Supabase, making CMS theme changes appear broken on that browser!
-- **Pre-hydration Flash**: `FrontendMain` does not set `data-theme` until `onMounted()` finishes loading data, and renders a light `#f8fafc` loading screen prior to hydration.
-
----
+- **Active Theme Resolution**: SSR uses the normalized CMS `active_theme` or `clean-light`. A valid visitor `user-theme` takes priority after mount, so the initial theme can change during hydration.
+- **Clean Light Layout Style (`profiles.socials.clean_light_layout` JSONB)**: Owner-configured in CMS `Settings -> Appearance` (`Layout Style`: `Bento Grid` or `Classic List`, visible only when Clean Light is selected); persisted in `cms-profile.cleanLightLayout` locally and `profiles.socials.clean_light_layout` in Supabase without DB migration. Invalid or missing values default safely to `bento`, and all visitors see the same published SSR layout without visitor-side `localStorage` overrides.
+- **Liquid Glass Customization (`profiles.socials.liquid_glass` JSONB)**:
+  - Persisted via existing `profiles.socials` JSONB metadata without introducing any database migration or new columns (`lib/liquidGlass.ts`).
+  - **Local Development Wallpaper Storage**: Client-side validated & optimized Blob (JPG/PNG/WebP `<= 5 MB`, magic-byte signature verified, downscaled to `<= 2560px` WebP with 5×5 luminance sampling via `lib/prepareWallpaper.ts`) stored in browser IndexedDB (`muffyn-media` / `wallpapers` store, immutable `wallpaper:<uuid>` keys in `lib/wallpaperStore.ts`), resolved via `composables/useWallpaper.ts` with automatic `URL.revokeObjectURL` cleanup and deletion of superseded keys on save.
+  - **Production Wallpaper Storage**: Uploads to `wallpapers/<uuid>.<ext>` inside the configured Supabase Storage bucket (`NUXT_PUBLIC_SUPABASE_STORAGE_BUCKET`, `cacheControl: 31536000`), strips stale local `wallpaper:` keys from remote payloads, and performs best-effort cleanup of orphaned or replaced Storage objects (`lib/supabaseMedia.ts` `removeWallpaperIfOwned`). *(Live remote Supabase Storage uploads remain unverified without production credentials.)*
+  - **CMS Preview, Save & Discard**: `components/admin/GlassEditor/index.vue` (`<LazyAdminGlassEditor>`) shares `assets/css/themes/glass-material.css` and `glassStyle()` with the public page, disables Save/Discard while processing images, restores the previous wallpaper on Discard, and persists on Save.
 
 ## 4. `ElectricBorder` Deep Dive
 
-- **Source**: `components/ui/ElectricBorder/index.vue` (398 lines, based on `docs/AI.md`).
-- **Mechanism**: Creates an oversized canvas (`container + 120px` via `borderOffset = 60`), renders a rounded-rect path sampled every `2px` along the perimeter, displaces each sample with 10-octave `noise2D` in `requestAnimationFrame`, and layers 3 blurred CSS `<div>` glow frames underneath.
+- **Source**: `components/ui/ElectricBorder/index.vue` (based on `docs/AI.md`, optimized in Phase 1.8).
+- **Mechanism**: Creates an oversized canvas (`container + 120px` via `borderOffset = 60`), renders a rounded-rect path sampled every `3px` along the perimeter, displaces each sample with 6-octave `noise2D` in ~30fps-paced `requestAnimationFrame`, caps backing store DPR to `1.5`, pauses via `IntersectionObserver` (offscreen) and `visibilitychange` (hidden tab), renders a static frame under `prefers-reduced-motion: reduce`, and layers blurred CSS glow frames underneath.
 - **Layout Coupling (`assets/css/pages/index.css`)**: Because `ProfileHeader` adds `pb-[60px]` and each `LinkCard` adds `py-[60px]` as bleed spacers, `FrontendMain` applies `.electric-list` (`margin-top: -104px` on the list and `* + *` siblings) to collapse 120px back to a 16px visual gap.
-- **Risks & Limitations**:
-  - High CPU cost when 6+ instances animate continuously at 60–120fps.
-  - No `prefers-reduced-motion` check or offscreen pause.
-  - `hexToRgba()` expects `#RGB`/`#RRGGBB`; named colors or `rgb(...)` produce `NaN`.
-  - `watch()` lists non-reactive module functions `octavedNoise`, `getRoundedRectPoint` and calls `requestAnimationFrame(() => setupCanvas())` without cancelling on unmount.
 
 ---
 
-## 5. Readiness for Future Advanced Customization
+## 5. Scope
 
-Evaluating future owner customization options against the current theme architecture:
+Theme defaults yield to a saved public font. Global accent settings apply across CMS and all 6 public themes (`lib/accentColor.ts`). Clean Light exposes owner-controlled `Bento Grid` / `Classic List` switching in CMS Appearance, Studio Poster uses compact editorial proportions (`640px` max width, `180×225px` max portrait, `66px` desktop display name), and Liquid Glass exposes wallpaper, position, independent background/glass blur, brightness, transparency, and text contrast controls inside `Settings -> Appearance`. Per-card color overrides remain outside this phase.
 
-| Future Capability | Current Readiness | Required Architectural Evolution |
-|---|---|---|
-| **Custom Colors** | Partial (`electricAccentColor` only) | Replace hardcoded Tailwind colors (`retro` yellow, `indigo-600` featured bars, `slate-*`) with semantic CSS custom properties (`--bg-app`, `--bg-card`, `--accent`, `--accent-fg`, etc.). |
-| **Custom Fonts** | **Implemented (Phase 1.5)** | `Settings -> Appearance` `Font family` selector (`default`, `poppins`, `plus-jakarta-sans`, `dm-sans`, `space-grotesk`, `lora`) via `lib/publicFonts.ts` + self-hosted Latin WOFF2 assets in `public/fonts/`, scoped to `.public-space[data-custom-font]` & `html[data-custom-font]` so `'default'` preserves each theme's original typography and custom fonts apply across all 6 themes without affecting CMS. |
-| **Background Images & Gradients** | Low (`--bg-app-image` exists only in `fluent`) | Promote `--bg-app-image`, `--bg-overlay`, and `--bg-blur` to first-class theme tokens editable in CMS. |
-| **Button & Border Styles / Presets** | Low (`retro` & `electric` branch via template `v-if`/ternaries) | Move from scattered `isRetro` / `theme === 'electric'` conditionals to data-driven theme preset config objects (e.g., `borderStyle`, `radius`, `shadow`, `cardVariant`). |
-| **Layout Variants & Per-Link Appearance** | Minimal (`links.accent_color` exists in `supabase_setup.sql` unused; `featured` boolean exists) | Expose `layoutVariant` on profile settings and optional per-link `accent_color` / style overrides once base token contract is unified. |
-| **Custom Animations** | Minimal | Abstract animation wrappers (`none`, `subtle`, `electric`) with global reduced-motion compliance. |
+## 6. Global Accent Color System (Phase 1.9 Revised — Supersedes Electric-Only Accent)
 
----
+> **Supersedes** the earlier Electric-only accent isolation approach. One centralized Global Accent Color (`DEFAULT_ACCENT_COLOR = '#63B7B7'`) now powers both the administrative CMS (Light & Dark modes) and all six public themes while preserving each theme's unique visual structure and semantic status colors.
 
-## 6. Electric Theme Accent Isolation & Primary Accent Fallback (Phase 1.9)
-
-- **Primary Public Accent Fallback**: `--public-accent-default: #63b7b7;` in `assets/css/globals.css` (`DEFAULT_PUBLIC_ACCENT = '#63B7B7'` in `lib/validation.ts`).
-- **Strict Electric Scoping**:
-  - `[data-theme="electric"]` defines `--electric-accent: var(--electric-custom-accent, var(--public-accent-default, #63b7b7));` and derives Electric card shadow, hover border, glow, `--accent-bg`, `--accent-text`, and `--accent-gradient` exclusively within `[data-theme="electric"]`.
-  - `FrontendMain/index.vue` sets `--electric-custom-accent` on `<html>` (both SSR `useHead` and client `syncDocumentFontAndTheme`) and passes `electricAccentColor` to `ProfileHeader`, `LinkCard`, and `ThemeToggle` **only** when `theme === 'electric'`. When switching to any non-Electric theme or unmounting, `--electric-custom-accent` is removed from `document.documentElement.style`.
-  - `LinkCard/index.vue` and `ProfileHeader/index.vue` isolate Electric accent overrides to `theme === 'electric'`, while `clean-light` and `pitch-dark` use `#63B7B7` (with high-contrast teal text variants `#286969` / `#8cd4d4`), `fluent` preserves its indigo/pink glassmorphism, `solarized` preserves `#2aa198`, and `retro` preserves its brutalist black/yellow/cyan palette.
-- **Default & Existing Data Preservation**:
-  - Missing or invalid `electricAccentColor` values normalize safely to `#63B7B7` via `normalizeHexColor()` (`lib/validation.ts`, `lib/dataNormalizer.ts`).
-  - Existing valid HEX values already persisted in user data (including legacy `#6366f1`) are preserved without silent overwriting.
-  - In CMS `Settings -> Appearance`, the Electric border accent configurator is shown only when `active_theme === 'electric'`, closes any open preset popover when switching away, and preserves the stored `electricAccentColor` across theme changes.
+- **Centralized Engine (`lib/accentColor.ts`)**:
+  - Validates and normalizes 3- or 6-digit HEX strings (with or without `#`) into uppercase `#RRGGBB`, falling back safely to `#63B7B7`.
+  - Computes WCAG 2.2 AA derived semantic tokens (`--accent-base`, `--accent-hover`, `--accent-pressed`, `--accent-subtle`, `--accent-subtle-hover`, `--accent-text`, `--accent-on-solid`, `--accent-border`, `--accent-solid-border`, `--accent-focus`, `--accent-glow`) using relative luminance and contrast ratios (`>= 4.5:1` for text/foregrounds, `>= 3.0:1` for focus rings & solid boundaries — handling extreme colors like `#FFFFFF` and `#000000` cleanly).
+  - Preserves the owner's exact selected HEX as `--accent-base` without mutating user input.
+- **Public Theme Coverage (All 6 Themes)**:
+  - `FrontendMain/index.vue` injects `derivePublicAccentTokens(accentColor, theme)` into `<html>` inline style during SSR (`useHead`) and client hydration (`applyAccentTokensToDocument`), avoiding FOUC and hydration mismatches.
+  - Phase 2.0 uses the accent treatments in section 1. Pitch Dark keeps its existing accent surfaces.
+  - **Electric Border**: Consumes the same global accent for `ElectricBorder` canvas strokes, glows, and card highlights; animated canvas borders and Electric glows remain strictly exclusive to `theme === 'electric'`.
+- **CMS & Appearance Settings (`Settings -> Appearance`)**:
+  - Removed the conditional Electric-only color section from the `Public theme` card; all 6 theme preview cards react live to the global accent.
+  - Renamed `Typography` to **Typography & accent** with a balanced two-column grid (`Font family` left, `Accent color` right with native `<input type="color">` swatch, editable HEX field supporting incomplete typing/paste normalization, and `Reset` to `#63B7B7`).
+  - Live preview updates CMS Light/Dark modes immediately without DB writes; **Save changes** persists to `localStorage` (`cms-profile` + safe login cache `muffyn-accent-color`) or Supabase (`profiles.electric_accent_color`), **Discard changes** restores the last saved accent, and **Reset** restores `#63B7B7` in draft state until saved.
+  - Semantic status colors (success/mint, error/rose, danger, warning/yellow, featured star/peach, inactive/disabled) and raster logo images remain independent and untouched.
+- **Backward Compatibility**: Existing valid saved accent colors (including legacy `#6366F1`) are preserved without silent overwriting; canonical `profile.accentColor` maps transparently to the existing physical Supabase column `profiles.electric_accent_color` with zero schema migration required.

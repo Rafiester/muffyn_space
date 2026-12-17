@@ -147,7 +147,7 @@ const sectionLabels: Record<AdminTabType, string> = {
             :aria-controls="menuId"
             @click="toggle"
           >
-            <span class="w-8 h-8 rounded-full bg-[var(--cms-lavender-bg)] text-[var(--cms-lavender-fg)] text-[14px] leading-none font-medium flex items-center justify-center shrink-0">
+            <span class="w-8 h-8 rounded-full bg-[var(--cms-blue-bg)] border border-[var(--cms-blue-border)] text-[var(--cms-blue-fg)] text-[14px] leading-none font-medium flex items-center justify-center shrink-0">
               M
             </span>
             <span class="hidden sm:inline text-[14px] leading-[20px] font-medium text-[var(--cms-text-primary)]" translate="no">
@@ -161,7 +161,7 @@ const sectionLabels: Record<AdminTabType, string> = {
               stroke="currentColor"
               :class="[
                 'w-4 h-4 text-[var(--cms-text-subtle)] transition-transform duration-150',
-                open ? 'rotate-180 text-[var(--cms-primary)]' : ''
+                open ? 'rotate-180 text-[var(--cms-primary-text)]' : ''
               ]"
               aria-hidden="true"
             >

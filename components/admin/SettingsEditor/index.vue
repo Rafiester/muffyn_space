@@ -1,35 +1,34 @@
 <script setup lang="ts">
-import { shallowRef, computed, watch, onMounted, onUnmounted, useId, useTemplateRef } from 'vue';
-import { useCmsTheme } from '../../../composables/useCmsTheme';
+import { themeOptions } from '../../../lib/themeCatalog';
+import ThemePreview from './ThemePreview.vue';
+import { shallowRef, computed, watch, onMounted } from 'vue';
 import {
-  computePopoverPosition,
-  registerOpenOverlay,
-  unregisterOverlay,
-  type PopoverPositionStyle,
-} from '../../../lib/cmsOverlay';
+  DEFAULT_ACCENT_COLOR,
+  derivePublicAccentTokens,
+  parseHexColor,
+} from '../../../lib/accentColor';
 import {
   ensureAllPreviewFontsLoaded,
   ensurePublicFontLoaded,
   normalizePublicFont,
   PUBLIC_FONT_OPTIONS,
 } from '../../../lib/publicFonts';
-import {
-  DEFAULT_PUBLIC_ACCENT,
-  isSafeImageSrc,
-  normalizeHexColor,
-  validateImageFile,
-} from '../../../lib/validation';
-import type { CmsSettings, LinkItem, MasterLogo, SettingsSubTab, SocialsMap, ThemeId } from '../../../types/cms';
+import { isSafeImageSrc, validateImageFile } from '../../../lib/validation';
+import type { CmsSettings, LinkItem, MasterLogo, SettingsSubTab, SocialsMap, ProfileData } from '../../../types/cms';
 import type { CmsSelectOption } from '../ui/CmsSelect.vue';
 
 const {
   settings,
+  profile,
+  draftWallpaper,
   customLogos = [],
   socials = {},
   links = [],
   activeTab = 'general',
 } = defineProps<{
   settings: CmsSettings;
+  profile: ProfileData;
+  draftWallpaper?: Blob;
   customLogos?: readonly MasterLogo[];
   socials?: SocialsMap;
   links?: readonly LinkItem[];
@@ -38,6 +37,8 @@ const {
 
 const emit = defineEmits<{
   (e: 'change', key: keyof CmsSettings, value: string): void;
+  (e: 'glass', value: ProfileData['liquidGlass'], blob?: Blob): void;
+  (e: 'processing', value: boolean): void;
   (e: 'tabChange', tab: SettingsSubTab): void;
   (e: 'addLogo', payload: { name: string; image: string }): void;
   (e: 'updateLogo', payload: { id: string; name: string; image: string }): void;
@@ -79,137 +80,75 @@ const handleTabKeydown = (e: KeyboardEvent, currentIdx: number) => {
   }
 };
 
-interface ThemeOption {
-  id: ThemeId;
-  name: string;
-  tag: string;
-  bg: string;
-  card: string;
-  border: string;
-  titleColor: string;
-  bodyColor: string;
-  accent: string;
-  mono?: boolean;
-  square?: boolean;
-}
-
-const themeOptions: ThemeOption[] = [
-  {
-    id: 'clean-light',
-    name: 'Clean Light',
-    tag: 'Minimalist',
-    bg: '#FFFFFF',
-    card: '#FFFFFF',
-    border: '1px solid #E5E7EB',
-    titleColor: '#000000',
-    bodyColor: '#4B5563',
-    accent: DEFAULT_PUBLIC_ACCENT,
-  },
-  {
-    id: 'pitch-dark',
-    name: 'Pitch Dark',
-    tag: 'High contrast',
-    bg: '#000000',
-    card: '#0A0A0A',
-    border: '1px solid #262626',
-    titleColor: '#FFFFFF',
-    bodyColor: '#9CA3AF',
-    accent: DEFAULT_PUBLIC_ACCENT,
-  },
-  {
-    id: 'retro',
-    name: '90s Retro',
-    tag: 'Brutalist',
-    bg: '#FDE047',
-    card: '#FFFFFF',
-    border: '2px solid #000000',
-    titleColor: '#000000',
-    bodyColor: '#000000',
-    accent: '#EC4899',
-    mono: true,
-    square: true,
-  },
-  {
-    id: 'fluent',
-    name: 'Fluent Glass',
-    tag: 'Translucent',
-    bg: 'radial-gradient(circle at 15% 15%, #312E81 0%, #0D061F 60%, #4C1D95 100%)',
-    card: 'rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(255, 255, 255, 0.22)',
-    titleColor: '#FFFFFF',
-    bodyColor: '#CBD5E1',
-    accent: '#EC4899',
-  },
-  {
-    id: 'solarized',
-    name: 'Solarized Dark',
-    tag: 'Monospace',
-    bg: '#002B36',
-    card: '#073642',
-    border: '1px solid #586E75',
-    titleColor: '#93A1A1',
-    bodyColor: '#839496',
-    accent: '#2AA198',
-    mono: true,
-  },
-  {
-    id: 'electric',
-    name: 'Electric Border',
-    tag: 'Custom accent',
-    bg: '#030712',
-    card: '#090D16',
-    border: `1.5px solid ${DEFAULT_PUBLIC_ACCENT}`,
-    titleColor: '#FFFFFF',
-    bodyColor: '#9CA3AF',
-    accent: DEFAULT_PUBLIC_ACCENT,
-  },
-];
-
-const { cmsTheme } = useCmsTheme();
-const pickerOverlayId = `cms-color-picker-${useId()}`;
-const swatchTriggerRef = useTemplateRef<HTMLButtonElement>('swatchTrigger');
-const pickerPanelRef = useTemplateRef<HTMLDivElement>('pickerPanel');
-
 const showRemoveConfirm = shallowRef(false);
 const faviconError = shallowRef('');
-const showPicker = shallowRef(false);
-const currentHue = shallowRef(240);
-const pickerStyle = shallowRef<PopoverPositionStyle>({
-  position: 'fixed',
-  top: '0px',
-  left: '0px',
-  minWidth: '256px',
-  maxWidth: '280px',
-  maxHeight: '260px',
-});
+const lastValidAccent = shallowRef<string>(DEFAULT_ACCENT_COLOR);
 
-const presetColors = [
-  '#63b7b7',
-  '#10b981',
-  '#6366f1',
-  '#f43f5e',
-  '#06b6d4',
-  '#f97316',
-  '#eab308',
-  '#a855f7',
-  '#ec4899',
-  '#3b82f6',
-  '#14b8a6',
-  '#ef4444',
-];
-
-const effectiveElectricAccent = computed(() =>
-  normalizeHexColor(settings.electricAccentColor, DEFAULT_PUBLIC_ACCENT),
-);
+const rawAccentValue = computed(() => settings.accentColor ?? '');
 
 watch(
-  () => settings.active_theme,
-  (nextTheme) => {
-    if (nextTheme !== 'electric') {
-      closePicker();
+  rawAccentValue,
+  (val) => {
+    const parsed = parseHexColor(val);
+    if (parsed) {
+      lastValidAccent.value = parsed;
+    } else if (!val.trim()) {
+      lastValidAccent.value = DEFAULT_ACCENT_COLOR;
     }
   },
+  { immediate: true },
 );
+
+const effectiveAccentColor = computed(() => lastValidAccent.value);
+
+const isValidHexColor = computed(() => {
+  const val = rawAccentValue.value.trim();
+  if (!val) return true;
+  return parseHexColor(val) !== null;
+});
+
+const isDefaultAccent = computed(() => {
+  const parsed = parseHexColor(rawAccentValue.value);
+  return effectiveAccentColor.value === DEFAULT_ACCENT_COLOR && (!rawAccentValue.value.trim() || parsed === DEFAULT_ACCENT_COLOR);
+});
+
+const handleColorPickerInput = (e: Event) => {
+  const val = (e.target as HTMLInputElement).value;
+  const normalized = parseHexColor(val);
+  if (normalized) {
+    emit('change', 'accentColor', normalized);
+  }
+};
+
+const handleHexInput = (e: Event) => {
+  const val = (e.target as HTMLInputElement).value;
+  emit('change', 'accentColor', val);
+};
+
+const handleHexPaste = (e: ClipboardEvent) => {
+  const pasted = e.clipboardData?.getData('text') ?? '';
+  const normalized = parseHexColor(pasted);
+  if (normalized) {
+    e.preventDefault();
+    emit('change', 'accentColor', normalized);
+  }
+};
+
+const handleHexBlur = () => {
+  const trimmed = rawAccentValue.value.trim();
+  if (!trimmed) {
+    emit('change', 'accentColor', DEFAULT_ACCENT_COLOR);
+    return;
+  }
+  const normalized = parseHexColor(trimmed);
+  if (normalized && normalized !== rawAccentValue.value) {
+    emit('change', 'accentColor', normalized);
+  }
+};
+
+const resetAccentToDefault = () => {
+  emit('change', 'accentColor', DEFAULT_ACCENT_COLOR);
+};
 
 const selectedFontId = computed(() => normalizePublicFont(settings.fontFamily));
 
@@ -220,43 +159,6 @@ const fontSelectOptions = computed<CmsSelectOption[]>(() =>
     fontFamily: font.family ?? undefined,
   }))
 );
-
-const isValidHexColor = computed(() => {
-  const val = (settings.electricAccentColor || '').trim();
-  if (!val) return true;
-  return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(val);
-});
-
-const updatePickerPosition = () => {
-  const triggerEl = swatchTriggerRef.value;
-  if (!triggerEl) return;
-  pickerStyle.value = computePopoverPosition(triggerEl, {
-    align: 'left',
-    gap: 6,
-    minWidth: 256,
-    estimatedHeight: 200,
-    matchTriggerWidth: false,
-  });
-};
-
-const closePicker = (restoreFocus = false) => {
-  if (!showPicker.value) return;
-  showPicker.value = false;
-  unregisterOverlay(pickerOverlayId);
-  if (restoreFocus) {
-    swatchTriggerRef.value?.focus();
-  }
-};
-
-const togglePicker = () => {
-  if (showPicker.value) {
-    closePicker(true);
-    return;
-  }
-  registerOpenOverlay(pickerOverlayId, () => closePicker(false));
-  updatePickerPosition();
-  showPicker.value = true;
-};
 
 const handleFileInput = async (e: Event) => {
   const target = e.target as HTMLInputElement;
@@ -293,103 +195,12 @@ const confirmRemoveFavicon = () => {
   showRemoveConfirm.value = false;
 };
 
-const handleOutsideClick = (e: MouseEvent) => {
-  const target = e.target as Node;
-  if (
-    swatchTriggerRef.value?.contains(target) ||
-    pickerPanelRef.value?.contains(target)
-  ) {
-    return;
-  }
-  closePicker(false);
-};
-
-const handleKeyDown = (e: KeyboardEvent) => {
-  if (showPicker.value && e.key === 'Escape') {
-    e.preventDefault();
-    closePicker(true);
-  }
-};
-
-const handleReposition = () => {
-  if (showPicker.value) {
-    updatePickerPosition();
-  }
-};
-
-function hslToHex(h: number, s: number, l: number) {
-  l /= 100;
-  const a = (s * Math.min(l, 1 - l)) / 100;
-  const f = (n: number) => {
-    const k = (n + h / 30) % 12;
-    const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
-    return Math.round(255 * color).toString(16).padStart(2, '0');
-  };
-  return `#${f(0)}${f(8)}${f(4)}`;
-}
-
-const handleHueSlider = (e: Event) => {
-  const hue = parseInt((e.target as HTMLInputElement).value, 10);
-  currentHue.value = hue;
-  emit('change', 'electricAccentColor', hslToHex(hue, 85, 55));
-};
-
 watch(selectedFontId, (fontId) => {
   ensurePublicFontLoaded(fontId);
 });
 
-watch(showPicker, (open) => {
-  if (typeof window === 'undefined') return;
-  if (open) {
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('resize', handleReposition);
-    window.addEventListener('scroll', handleReposition, true);
-  } else {
-    document.removeEventListener('mousedown', handleOutsideClick);
-    document.removeEventListener('keydown', handleKeyDown);
-    window.removeEventListener('resize', handleReposition);
-    window.removeEventListener('scroll', handleReposition, true);
-  }
-});
-
 onMounted(() => {
   ensurePublicFontLoaded(selectedFontId.value);
-  if (settings.electricAccentColor && /^#[0-9a-fA-F]{6}$/.test(settings.electricAccentColor)) {
-    const hex = settings.electricAccentColor;
-    const r = parseInt(hex.slice(1, 3), 16) / 255;
-    const g = parseInt(hex.slice(3, 5), 16) / 255;
-    const b = parseInt(hex.slice(5, 7), 16) / 255;
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
-    let h = 0;
-    if (max !== min) {
-      const d = max - min;
-      switch (max) {
-        case r:
-          h = (g - b) / d + (g < b ? 6 : 0);
-          break;
-        case g:
-          h = (b - r) / d + 2;
-          break;
-        case b:
-          h = (r - g) / d + 4;
-          break;
-      }
-      h /= 6;
-    }
-    currentHue.value = Math.round(h * 360);
-  }
-});
-
-onUnmounted(() => {
-  unregisterOverlay(pickerOverlayId);
-  if (typeof window !== 'undefined') {
-    document.removeEventListener('mousedown', handleOutsideClick);
-    document.removeEventListener('keydown', handleKeyDown);
-    window.removeEventListener('resize', handleReposition);
-    window.removeEventListener('scroll', handleReposition, true);
-  }
 });
 </script>
 
@@ -414,7 +225,7 @@ onUnmounted(() => {
         :class="[
           'relative min-h-[42px] px-4 py-2.5 text-[14px] leading-[20px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--cms-focus)]',
           activeTab === tab.id
-            ? 'text-[var(--cms-primary)]'
+            ? 'text-[var(--cms-primary-text)]'
             : 'text-[var(--cms-text-secondary)] hover:text-[var(--cms-text-primary)]'
         ]"
         @click="emit('tabChange', tab.id)"
@@ -424,7 +235,7 @@ onUnmounted(() => {
         <span
           v-if="activeTab === tab.id"
           aria-hidden="true"
-          class="absolute left-0 right-0 bottom-0 h-[2.5px] bg-[var(--cms-primary)] rounded-t-full"
+          class="absolute left-0 right-0 bottom-0 h-[2.5px] bg-[var(--cms-focus)] rounded-t-full"
         />
       </button>
     </div>
@@ -490,7 +301,7 @@ onUnmounted(() => {
               Search snippet preview
             </div>
             <div class="max-w-2xl space-y-1">
-              <div class="text-[15px] leading-[22px] font-medium text-[var(--cms-primary)] break-words">
+              <div class="text-[15px] leading-[22px] font-medium text-[var(--cms-primary-text)] break-words">
                 {{ settings.meta_title || 'Alex Rivera | Creative Technologist' }}
               </div>
               <div class="text-[12px] leading-[16px] font-normal text-[var(--cms-mint-fg)] truncate">
@@ -539,7 +350,7 @@ onUnmounted(() => {
           <div class="flex-1 w-full space-y-2.5 text-center sm:text-left">
             <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
               <label for="favicon-upload" class="cms-btn cms-btn-secondary w-full sm:w-auto">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-[var(--cms-primary)]" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-[var(--cms-primary-text)]" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
                 </svg>
                 <span>{{ settings.faviconUrl ? 'Change image' : 'Upload image' }}</span>
@@ -574,7 +385,7 @@ onUnmounted(() => {
       </section>
     </div>
 
-    <!-- APPEARANCE TAB: Theme Selector Cards + Electric Accent -->
+    <!-- APPEARANCE TAB: Theme Selector Cards + Typography & Accent -->
     <div
       v-show="activeTab === 'appearance'"
       id="settings-panel-appearance"
@@ -595,7 +406,7 @@ onUnmounted(() => {
           </AdminUiCmsBadge>
         </div>
 
-        <!-- Selectable Visual Preview Cards -->
+        <!-- Selectable Visual Preview Cards (all 6 reflect live Global Accent Color) -->
         <div
           role="radiogroup"
           aria-label="Public website themes"
@@ -610,65 +421,18 @@ onUnmounted(() => {
             :class="[
               'group text-left rounded-[var(--cms-radius-nav)] border p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cms-focus)]',
               settings.active_theme === item.id
-                ? 'border-[var(--cms-primary)] bg-[var(--cms-blue-bg)]/45 ring-1 ring-[var(--cms-primary)]'
+                ? 'border-[var(--cms-focus)] bg-[var(--cms-blue-bg)]/45 ring-1 ring-[var(--cms-focus)]'
                 : 'border-[var(--cms-border-subtle)] bg-[var(--cms-surface)] hover:border-[var(--cms-border-default)] hover:bg-[var(--cms-canvas)]'
             ]"
             @click="emit('change', 'active_theme', item.id)"
           >
             <!-- Contained Theme Preview Thumbnail -->
-            <div
-              class="h-24 p-3 rounded-[var(--cms-radius-control)] border border-black/10 flex flex-col justify-between overflow-hidden"
-              :style="{
-                background: item.bg,
-                borderRadius: item.square ? '0px' : '6px'
-              }"
-            >
-              <div class="flex items-center justify-between">
-                <span
-                  class="text-[12px] font-semibold leading-none truncate"
-                  :style="{
-                    color: item.titleColor,
-                    fontFamily: item.mono ? 'ui-monospace, SFMono-Regular, Menlo, monospace' : 'inherit'
-                  }"
-                >
-                  Alex Rivera
-                </span>
-                <span
-                  class="w-2.5 h-2.5 rounded-full shrink-0"
-                  :style="{
-                    backgroundColor: item.id === 'electric' ? effectiveElectricAccent : item.accent,
-                    borderRadius: item.square ? '0px' : '9999px'
-                  }"
-                />
-              </div>
-
-              <div class="space-y-1.5">
-                <div
-                  class="h-5 px-2 flex items-center"
-                  :style="{
-                    background: item.card,
-                    border: item.id === 'electric'
-                      ? `1.5px solid ${effectiveElectricAccent}`
-                      : item.border,
-                    borderRadius: item.square ? '0px' : '5px'
-                  }"
-                >
-                  <span class="h-1.5 w-16 rounded-full opacity-75" :style="{ backgroundColor: item.bodyColor }" />
-                </div>
-                <div
-                  class="h-4 px-2 flex items-center opacity-85"
-                  :style="{
-                    background: item.card,
-                    border: item.id === 'electric'
-                      ? `1px solid ${effectiveElectricAccent}`
-                      : item.border,
-                    borderRadius: item.square ? '0px' : '5px'
-                  }"
-                >
-                  <span class="h-1.5 w-10 rounded-full opacity-60" :style="{ backgroundColor: item.bodyColor }" />
-                </div>
-              </div>
-            </div>
+            <ThemePreview
+              :profile-name="profile.name"
+              :theme="item.id"
+              :clean-light-layout="settings.cleanLightLayout || 'bento'"
+              :style="derivePublicAccentTokens(effectiveAccentColor, item.id)"
+            />
 
             <!-- Label Footer -->
             <div class="mt-3 flex items-center justify-between gap-2">
@@ -688,133 +452,170 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <!-- Electric Theme Accent Configurator (Full-width Divider + Compact Controls) -->
+        <!-- Clean Light Layout Style (visible only when Clean Light is selected) -->
         <div
-          v-if="settings.active_theme === 'electric'"
-          class="pt-5 border-t border-[var(--cms-border-subtle)]"
+          v-if="settings.active_theme === 'clean-light'"
+          class="pt-5 border-t border-[var(--cms-border-subtle)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
         >
-          <div class="max-w-md">
-            <label class="cms-label" for="electric-accent">Electric border accent color</label>
-            <p class="cms-helper-text mb-3">
-              Choose the glowing border color used by cards in the Electric theme.
+          <div>
+            <div class="cms-label !mb-0.5">Layout Style</div>
+            <p class="cms-supporting-text">
+              Choose how links are arranged for all visitors in Clean Light.
             </p>
+          </div>
 
+          <div
+            role="radiogroup"
+            aria-label="Layout Style"
+            class="inline-flex items-center p-1 rounded-[var(--cms-radius-control)] bg-[var(--cms-surface-subtle)] border border-[var(--cms-border-subtle)] shrink-0 self-start sm:self-auto"
+          >
+            <button
+              v-for="option in ([
+                { id: 'bento', label: 'Bento Grid' },
+                { id: 'list', label: 'Classic List' },
+              ] as const)"
+              :key="option.id"
+              type="button"
+              role="radio"
+              :aria-checked="(settings.cleanLightLayout || 'bento') === option.id"
+              :class="[
+                'inline-flex items-center gap-2 min-h-[32px] max-sm:min-h-[38px] px-3 py-1.5 rounded-[5px] text-[13px] leading-[18px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cms-focus)]',
+                (settings.cleanLightLayout || 'bento') === option.id
+                  ? 'bg-[var(--cms-surface)] text-[var(--cms-primary-text)] shadow-sm ring-1 ring-[var(--cms-border-subtle)]'
+                  : 'text-[var(--cms-text-secondary)] hover:text-[var(--cms-text-primary)]'
+              ]"
+              @click="emit('change', 'cleanLightLayout', option.id)"
+            >
+              <svg
+                v-if="option.id === 'bento'"
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="w-4 h-4 shrink-0"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+                <rect x="14" y="14" width="7" height="7" rx="1" />
+              </svg>
+              <svg
+                v-else
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="w-4 h-4 shrink-0"
+                aria-hidden="true"
+              >
+                <path d="M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11" />
+              </svg>
+              <span>{{ option.label }}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <LazyAdminGlassEditor
+        v-if="activeTab === 'appearance' && settings.active_theme === 'fluent'"
+        :profile="profile"
+        :links="links"
+        :logos="customLogos"
+        :draft="draftWallpaper"
+        :accent="effectiveAccentColor"
+        @change="(value, blob) => emit('glass', value, blob)"
+        @processing="emit('processing', $event)"
+      />
+
+      <!-- Typography & Accent Section (2-Column Balanced Grid) -->
+      <section class="cms-surface-card p-6 space-y-5">
+        <div>
+          <h2 class="cms-section-title">Typography &amp; accent</h2>
+          <p class="cms-supporting-text mt-0.5">
+            Customize your public font and the accent color used across your space and CMS.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+          <!-- Left Column: Font Family -->
+          <div class="min-w-0">
+            <label class="cms-label" for="public-font-family">Font family</label>
+            <AdminUiCmsSelect
+              id="public-font-family"
+              :model-value="selectedFontId"
+              :options="fontSelectOptions"
+              aria-label="Font family"
+              @open="ensureAllPreviewFontsLoaded"
+              @change="(val) => emit('change', 'fontFamily', val)"
+            />
+            <p class="cms-helper-text mt-1.5">
+              Applies to your public website.
+            </p>
+          </div>
+
+          <!-- Right Column: Global Accent Color -->
+          <div class="min-w-0">
+            <label class="cms-label" for="global-accent-color">Accent color</label>
             <div class="flex items-center gap-2.5">
-              <AdminUiCmsTooltip text="Open color presets">
-                <template #default="{ tooltipId }">
-                  <button
-                    ref="swatchTrigger"
-                    type="button"
-                    class="w-10 h-10 max-sm:w-11 max-sm:h-11 rounded-[var(--cms-radius-control)] border border-[var(--cms-border-default)] shrink-0 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cms-focus)]"
-                    :style="{ backgroundColor: effectiveElectricAccent }"
-                    aria-label="Open accent color presets"
-                    :aria-expanded="showPicker"
-                    :aria-describedby="tooltipId"
-                    @click="togglePicker"
-                  />
-                </template>
-              </AdminUiCmsTooltip>
-
-              <div class="relative flex-1">
+              <label
+                class="relative w-10 h-10 max-sm:w-11 max-sm:h-11 rounded-[var(--cms-radius-control)] border border-[var(--cms-border-default)] shrink-0 shadow-sm cursor-pointer overflow-hidden focus-within:ring-2 focus-within:ring-[var(--cms-focus)] focus-within:ring-offset-1"
+                :style="{ backgroundColor: effectiveAccentColor }"
+                title="Pick accent color"
+              >
                 <input
-                  id="electric-accent"
-                  name="electric_accent_color"
+                  type="color"
+                  :value="effectiveAccentColor"
+                  aria-label="Pick accent color"
+                  class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  @input="handleColorPickerInput"
+                />
+              </label>
+
+              <div class="relative flex-1 min-w-0">
+                <input
+                  id="global-accent-color"
+                  name="accent_color"
                   type="text"
                   spellcheck="false"
                   autocomplete="off"
-                  :value="settings.electricAccentColor || ''"
-                  :class="['cms-input pr-12 font-mono', !isValidHexColor ? 'cms-input-error' : '']"
+                  maxlength="7"
+                  :value="rawAccentValue"
+                  :class="['cms-input pr-11 font-mono uppercase', !isValidHexColor ? 'cms-input-error' : '']"
                   placeholder="#63B7B7"
-                  @input="(e) => emit('change', 'electricAccentColor', (e.target as HTMLInputElement).value)"
+                  :aria-invalid="!isValidHexColor"
+                  @input="handleHexInput"
+                  @paste="handleHexPaste"
+                  @blur="handleHexBlur"
                 />
-                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-medium text-[var(--cms-text-subtle)] font-mono pointer-events-none">
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-[var(--cms-text-subtle)] font-mono pointer-events-none select-none">
                   HEX
                 </span>
               </div>
+
+              <button
+                type="button"
+                class="cms-btn cms-btn-secondary shrink-0 !min-h-[40px] max-sm:!min-h-[44px] px-3"
+                :disabled="isDefaultAccent"
+                @click="resetAccentToDefault"
+              >
+                Reset
+              </button>
             </div>
 
             <p v-if="!isValidHexColor" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)] mt-1.5">
               Enter a valid 3- or 6-digit HEX color (for example <code class="font-mono text-[12px]">#63B7B7</code>).
             </p>
+            <p class="cms-helper-text mt-1.5">
+              Applies to all public themes and your CMS.
+            </p>
           </div>
-
-          <!-- Teleported Viewport-Safe Color Popover -->
-          <Teleport to="body">
-            <div v-if="showPicker" class="cms-root" :data-cms-theme="cmsTheme">
-              <div
-                ref="pickerPanel"
-                role="dialog"
-                aria-label="Accent color palette"
-                :style="pickerStyle"
-                class="cms-dropdown-surface z-[130] !p-4 space-y-4 overflow-y-auto overscroll-contain"
-              >
-                <div>
-                  <div class="text-[12px] leading-[16px] font-medium text-[var(--cms-text-secondary)] mb-2">
-                    Presets
-                  </div>
-                  <div class="grid grid-cols-6 gap-2">
-                    <button
-                      v-for="color in presetColors"
-                      :key="color"
-                      type="button"
-                      class="w-7 h-7 rounded-[var(--cms-radius-control)] border transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cms-focus)] flex items-center justify-center"
-                      :style="{
-                        backgroundColor: color,
-                        borderColor: effectiveElectricAccent.toLowerCase() === color ? 'var(--cms-text-primary)' : 'rgba(128,128,128,0.28)'
-                      }"
-                      :aria-label="`Select color ${color}`"
-                      @click="emit('change', 'electricAccentColor', color)"
-                    >
-                      <span
-                        v-if="effectiveElectricAccent.toLowerCase() === color"
-                        class="w-2 h-2 rounded-full bg-white shadow"
-                      />
-                    </button>
-                  </div>
-                </div>
-
-                <div class="pt-3 border-t border-[var(--cms-border-subtle)]">
-                  <label for="electric-hue" class="block text-[12px] leading-[16px] font-medium text-[var(--cms-text-secondary)] mb-2">
-                    Custom hue
-                  </label>
-                  <input
-                    id="electric-hue"
-                    type="range"
-                    min="0"
-                    max="360"
-                    :value="currentHue"
-                    class="w-full hue-slider rounded-full h-2.5 outline-none appearance-none cursor-pointer border border-[var(--cms-border-subtle)]"
-                    @input="handleHueSlider"
-                  />
-                </div>
-              </div>
-            </div>
-          </Teleport>
-        </div>
-      </section>
-
-      <!-- Typography Section -->
-      <section class="cms-surface-card p-6 space-y-5">
-        <div>
-          <h2 class="cms-section-title">Typography</h2>
-          <p class="cms-supporting-text mt-0.5">
-            Choose the font used throughout your public space.
-          </p>
-        </div>
-
-        <div class="max-w-md">
-          <label class="cms-label" for="public-font-family">Font family</label>
-          <AdminUiCmsSelect
-            id="public-font-family"
-            :model-value="selectedFontId"
-            :options="fontSelectOptions"
-            aria-label="Font family"
-            @open="ensureAllPreviewFontsLoaded"
-            @change="(val) => emit('change', 'fontFamily', val)"
-          />
-          <p class="cms-helper-text mt-1.5">
-            This setting only affects your public website.
-          </p>
         </div>
       </section>
     </div>
@@ -849,39 +650,3 @@ onUnmounted(() => {
     />
   </div>
 </template>
-
-<style scoped>
-.hue-slider {
-  background: linear-gradient(
-    to right,
-    #ff0000 0%,
-    #ffff00 17%,
-    #00ff00 33%,
-    #00ffff 50%,
-    #0000ff 67%,
-    #ff00ff 83%,
-    #ff0000 100%
-  );
-}
-
-.hue-slider::-webkit-slider-thumb {
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #ffffff;
-  border: 2px solid #172b4d;
-  box-shadow: 0 1px 3px rgba(9, 30, 66, 0.3);
-  cursor: pointer;
-}
-
-.hue-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #ffffff;
-  border: 2px solid #172b4d;
-  box-shadow: 0 1px 3px rgba(9, 30, 66, 0.3);
-  cursor: pointer;
-}
-</style>

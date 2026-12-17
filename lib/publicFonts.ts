@@ -1,4 +1,4 @@
-import { ALLOWED_PUBLIC_FONTS, type PublicFontId } from '../types/cms';
+import { ALLOWED_PUBLIC_FONTS, type PublicFontId, type ThemeId } from '../types/cms';
 
 export interface PublicFontDefinition {
   id: PublicFontId;
@@ -145,20 +145,19 @@ export function getPublicFontFaceCss(fontId: PublicFontId): string {
   return FONT_FACE_CSS[fontId] || '';
 }
 
-/**
- * Returns the external Google Fonts stylesheet URL ONLY for themes whose original
- * default typography relies on Outfit (fluent/electric) or Space Mono (retro/solarized).
- * Returns null for clean-light, pitch-dark, or whenever a custom self-hosted font is active.
- */
+export const themeFonts: Partial<Record<ThemeId, PublicFontId>> = {
+  'clean-light': 'plus-jakarta-sans',
+  retro: 'space-grotesk',
+  fluent: 'dm-sans',
+  solarized: 'poppins',
+};
+
 export function getThemeDefaultFontStylesheet(
   theme: string,
   activeCustomFont: PublicFontId,
 ): string | null {
   if (activeCustomFont !== 'default') return null;
-  if (theme === 'retro' || theme === 'solarized') {
-    return 'https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap';
-  }
-  if (theme === 'fluent' || theme === 'electric') {
+  if (theme === 'electric') {
     return 'https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap';
   }
   return null;

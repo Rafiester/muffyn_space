@@ -206,7 +206,7 @@ onBeforeUnmount(() => {
       v-if="links.length === 0"
       class="cms-surface-card py-12 px-6 text-center flex flex-col items-center gap-3"
     >
-      <div class="w-11 h-11 rounded-[var(--cms-radius-nav)] bg-[var(--cms-blue-bg)] border border-[var(--cms-blue-border)] text-[var(--cms-primary)] flex items-center justify-center">
+      <div class="w-11 h-11 rounded-[var(--cms-radius-nav)] bg-[var(--cms-blue-bg)] border border-[var(--cms-blue-border)] text-[var(--cms-blue-fg)] flex items-center justify-center">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244" />
         </svg>
@@ -235,7 +235,7 @@ onBeforeUnmount(() => {
         :class="[
           'transition-opacity duration-150',
           draggedId === link.id ? 'opacity-45' : 'opacity-100',
-          dragOverId === link.id ? 'pt-2 border-t-2 border-[var(--cms-primary)]' : ''
+          dragOverId === link.id ? 'pt-2 border-t-2 border-[var(--cms-focus)]' : ''
         ]"
         @dragstart="(e) => handleDragStart(e, link.id)"
         @dragover="(e) => handleDragOver(e, link.id)"

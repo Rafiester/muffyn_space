@@ -1,5 +1,12 @@
 import {
+  DEFAULT_ACCENT_COLOR,
+  normalizeAccentColor,
+  parseHexColor,
+  writeCachedAccentColor,
+} from '../lib/accentColor';
+import {
   migrateSocials,
+  normalizeCleanLightLayout,
   normalizeLinks,
   normalizeProfile,
   readLocalStorageJson,
@@ -16,7 +23,13 @@ import {
 } from '../lib/logoRegistry';
 import { normalizePublicFont } from '../lib/publicFonts';
 import { getSupabaseClient } from '../lib/supabase';
-import { uploadDataUriToStorageIfConfigured } from '../lib/supabaseMedia';
+import { normalizeGlass } from '../lib/liquidGlass';
+import { wallpaperStore } from '../lib/wallpaperStore';
+import {
+  removeWallpaperIfOwned,
+  uploadDataUriToStorageIfConfigured,
+  uploadWallpaper,
+} from '../lib/supabaseMedia';
 import { validateExternalUrl, validateLinkFields } from '../lib/validation';
 import type { LinkItem, MasterLogo, ProfileData } from '../types/cms';
 import { useAppMode } from './useAppMode';
@@ -75,6 +88,8 @@ function buildDbSocialsPayload(
     meta_description: profile.meta_description || null,
     favicon_url: profile.faviconUrl || null,
     font_family: normalizePublicFont(profile.fontFamily),
+    clean_light_layout: normalizeCleanLightLayout(profile.cleanLightLayout),
+    liquid_glass: profile.liquidGlass,
     custom_logos: sanitizedLogos,
   };
 }
@@ -224,6 +239,7 @@ export function useProfileData() {
 
       if (!loaded.error) {
         cmsCache.value = loaded;
+        writeCachedAccentColor(loaded.profile.accentColor);
       }
 
       return loaded;
@@ -257,6 +273,11 @@ export function useProfileData() {
       if (!res.valid) {
         return `Invalid URL for ${logo.name}: ${res.reason}`;
       }
+    }
+
+    const rawAccent = (profile.accentColor ?? profile.electricAccentColor ?? '').trim();
+    if (rawAccent && !parseHexColor(rawAccent)) {
+      return 'Accent color must be a valid 3- or 6-digit HEX value (for example #63B7B7).';
     }
 
     for (let i = 0; i < links.length; i++) {
@@ -298,6 +319,7 @@ export function useProfileData() {
     targetProfileId: string | null,
     customLogos: readonly MasterLogo[] = [],
     previousSnapshot?: CmsPersistedSnapshot | null,
+    wallpaper?: Blob,
   ): Promise<SaveDataResult> => {
     let sanitizedLogos = normalizeCustomLogos(customLogos);
     const validationErr = validateBeforeSave(profile, links, sanitizedLogos);
@@ -305,18 +327,30 @@ export function useProfileData() {
       return { ok: false, error: validationErr };
     }
 
+    const normalizedAccent = normalizeAccentColor(
+      profile.accentColor ?? profile.electricAccentColor,
+      DEFAULT_ACCENT_COLOR,
+    );
+    const { electricAccentColor: _legacyAccent, ...profileWithoutLegacy } = profile;
+    const canonicalProfile: ProfileData = {
+      ...profileWithoutLegacy,
+      cleanLightLayout: normalizeCleanLightLayout(profile.cleanLightLayout),
+      liquidGlass: normalizeGlass(profile.liquidGlass),
+      accentColor: normalizedAccent,
+    };
+
     // No-op fast path: skip all writes when nothing changed since last persisted state
     if (previousSnapshot) {
       const prevSerialized = JSON.stringify(previousSnapshot);
       const currSerialized = JSON.stringify({
-        profile,
+        profile: canonicalProfile,
         links,
         customLogos: sanitizedLogos,
       });
       if (prevSerialized === currSerialized) {
         return {
           ok: true,
-          profile,
+          profile: canonicalProfile,
           links,
           customLogos: sanitizedLogos,
           skipped: true,
@@ -330,22 +364,34 @@ export function useProfileData() {
         return { ok: false, error: logosWrite.error };
       }
 
-      const { custom_logos: _omitted, ...cleanSocials } = migrateSocials(profile.socials);
+      const { custom_logos: _omitted, ...cleanSocials } = migrateSocials(canonicalProfile.socials);
       const profileToSave: ProfileData = {
-        ...profile,
+        ...canonicalProfile,
         socials: cleanSocials,
       };
 
+      const linksWrite = writeLocalStorageJson('cms-links', links);
+      if (!linksWrite.ok) return { ok: false, error: linksWrite.error };
+
+      const key = profileToSave.liquidGlass.backgroundImage;
+      const previous = previousSnapshot?.profile.liquidGlass.backgroundImage;
+      if (wallpaper && key) {
+        try {
+          await wallpaperStore(key, wallpaper);
+        } catch {
+          return { ok: false, error: 'Cannot save wallpaper. Check browser storage space and permissions.' };
+        }
+      }
       const profileWrite = writeLocalStorageJson('cms-profile', profileToSave);
       if (!profileWrite.ok) {
+        if (wallpaper && key) await wallpaperStore(key, 'delete').catch(() => {});
         return { ok: false, error: profileWrite.error };
       }
-
-      const linksWrite = writeLocalStorageJson('cms-links', links);
-      if (!linksWrite.ok) {
-        return { ok: false, error: linksWrite.error };
+      if (previous?.startsWith('wallpaper:') && previous !== key) {
+        await wallpaperStore(previous, 'delete').catch(() => {});
       }
 
+      writeCachedAccentColor(normalizedAccent);
       return { ok: true, profile: profileToSave, links, customLogos: sanitizedLogos };
     }
 
@@ -355,7 +401,28 @@ export function useProfileData() {
     }
 
     const activeId = targetProfileId || mode.publicProfileId;
-    let nextProfile: ProfileData = { ...profile };
+    let nextProfile: ProfileData = { ...canonicalProfile };
+
+    const previousRemoteWallpaper = previousSnapshot?.profile.liquidGlass.backgroundImage ?? null;
+    let uploadedWallpaperPath: string | null = null;
+
+    if (wallpaper) {
+      try {
+        const uploaded = await uploadWallpaper(supabase, mode.supabaseStorageBucket, wallpaper);
+        uploadedWallpaperPath = uploaded.path;
+        const settings = normalizeGlass({ ...nextProfile.liquidGlass, backgroundImage: uploaded.url });
+        if (!settings.backgroundImage) {
+          await removeWallpaperIfOwned(supabase, mode.supabaseStorageBucket, uploadedWallpaperPath);
+          throw new Error('Storage returned an unsupported wallpaper URL.');
+        }
+        nextProfile.liquidGlass = settings;
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : 'Wallpaper upload failed.' };
+      }
+    } else if (nextProfile.liquidGlass.backgroundImage?.startsWith('wallpaper:')) {
+      // Never persist local-only IndexedDB wallpaper keys into Supabase
+      nextProfile.liquidGlass = normalizeGlass({ ...nextProfile.liquidGlass, backgroundImage: null });
+    }
 
     // Optional Supabase Storage media offload (uploads only newly added Data URIs)
     if (mode.supabaseStorageBucket) {
@@ -401,17 +468,24 @@ export function useProfileData() {
     const nextDbSocials = buildDbSocialsPayload(nextProfile, sanitizedLogos);
     const profilePatch: Record<string, unknown> = {};
 
+    // Legacy DB column mapping: canonical accentColor -> physical column electric_accent_color
+    const nextAccentForDb = normalizeAccentColor(nextProfile.accentColor, DEFAULT_ACCENT_COLOR);
+
     if (!previousSnapshot) {
       profilePatch.display_name = nextProfile.name;
       profilePatch.title = nextProfile.title;
       profilePatch.bio = nextProfile.bio;
       profilePatch.avatar_url = nextProfile.avatar;
       profilePatch.active_theme = nextProfile.active_theme || 'clean-light';
-      profilePatch.electric_accent_color = nextProfile.electricAccentColor || null;
+      profilePatch.electric_accent_color = nextAccentForDb;
       profilePatch.socials = nextDbSocials;
     } else {
       const prevP = previousSnapshot.profile;
       const prevDbSocials = buildDbSocialsPayload(prevP, previousSnapshot.customLogos);
+      const prevAccentForDb = normalizeAccentColor(
+        prevP.accentColor ?? prevP.electricAccentColor,
+        DEFAULT_ACCENT_COLOR,
+      );
 
       if (nextProfile.name !== prevP.name) profilePatch.display_name = nextProfile.name;
       if (nextProfile.title !== prevP.title) profilePatch.title = nextProfile.title;
@@ -420,8 +494,8 @@ export function useProfileData() {
       if ((nextProfile.active_theme || 'clean-light') !== (prevP.active_theme || 'clean-light')) {
         profilePatch.active_theme = nextProfile.active_theme || 'clean-light';
       }
-      if ((nextProfile.electricAccentColor || null) !== (prevP.electricAccentColor || null)) {
-        profilePatch.electric_accent_color = nextProfile.electricAccentColor || null;
+      if (nextAccentForDb !== prevAccentForDb) {
+        profilePatch.electric_accent_color = nextAccentForDb;
       }
       if (JSON.stringify(nextDbSocials) !== JSON.stringify(prevDbSocials)) {
         profilePatch.socials = nextDbSocials;
@@ -435,7 +509,17 @@ export function useProfileData() {
         .eq('id', activeId);
 
       if (profileUpdateErr) {
+        if (uploadedWallpaperPath) {
+          await removeWallpaperIfOwned(supabase, mode.supabaseStorageBucket, uploadedWallpaperPath);
+        }
         return { ok: false, error: profileUpdateErr.message };
+      }
+
+      if (
+        previousRemoteWallpaper &&
+        previousRemoteWallpaper !== nextProfile.liquidGlass.backgroundImage
+      ) {
+        await removeWallpaperIfOwned(supabase, mode.supabaseStorageBucket, previousRemoteWallpaper);
       }
     }
 
@@ -610,6 +694,7 @@ export function useProfileData() {
       profileId: activeId,
       source: 'supabase',
     };
+    writeCachedAccentColor(nextAccentForDb);
 
     const revalidated = await triggerPublicRevalidation();
 

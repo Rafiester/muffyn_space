@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
-import { DEFAULT_PUBLIC_ACCENT, normalizeHexColor } from '../../../lib/validation';
+import { themeOptions } from '../../../lib/themeCatalog';
+import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import type { ThemeId } from '../../../types/cms';
 
-const props = defineProps<{
+defineProps<{
   currentTheme: ThemeId;
+  accentColor?: string;
   electricAccentColor?: string;
 }>();
 
@@ -13,6 +14,7 @@ const emit = defineEmits<{
 }>();
 
 const isOpen = ref(false);
+const switcherRef = useTemplateRef<HTMLElement>('switcher');
 
 const toggleOpen = () => {
   isOpen.value = !isOpen.value;
@@ -23,50 +25,29 @@ const selectTheme = (t: ThemeId) => {
   isOpen.value = false;
 };
 
-const computedStyles = computed(() => {
-  if (props.currentTheme !== 'electric') return {};
-  const accent = normalizeHexColor(props.electricAccentColor, DEFAULT_PUBLIC_ACCENT);
-  return {
-    '--accent-color': accent,
-    '--accent-color-hover': `${accent}1a`,
-    '--accent-color-active': `${accent}33`,
-    '--accent-color-glow': `${accent}40`,
-  };
+const handleOutsidePointerDown = (event: PointerEvent) => {
+  if (!isOpen.value) return;
+  const target = event.target as Node | null;
+  if (target && switcherRef.value?.contains(target)) return;
+  isOpen.value = false;
+};
+
+onMounted(() => {
+  document.addEventListener('pointerdown', handleOutsidePointerDown, true);
 });
 
-const themeOptions: { value: ThemeId; label: string; iconPath: string; viewBox?: string }[] = [
-  {
-    value: 'clean-light',
-    label: 'Clean Light',
-    iconPath: 'M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M12 2v2 M12 20v2 M4.93 4.93l1.41 1.41 M17.66 17.66l1.41 1.41 M2 12h2 M20 12h2 M6.34 17.66l-1.41 1.41 M19.07 4.93l-1.41 1.41'
-  },
-  {
-    value: 'pitch-dark',
-    label: 'Pitch Dark',
-    iconPath: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'
-  },
-  {
-    value: 'retro',
-    label: '90s Retro',
-    iconPath: 'M2 6h20v12H2z M6 12h.01 M10 12h.01 M14 12h4'
-  },
-  {
-    value: 'fluent',
-    label: 'Fluent Glass',
-    iconPath: 'M12 21a9 9 0 1 0-9-9 9 9 0 0 0 9 9zm0-16a7 7 0 1 1-7 7 7 7 0 0 1 7-7z M12 9v6 M9 12h6'
-  },
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+});
 
-  {
-    value: 'solarized',
-    label: 'Solarized Dark',
-    iconPath: 'M12 2L2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5'
-  },
-  {
-    value: 'electric',
-    label: 'Electric Border',
-    iconPath: 'M13 2L3 14h9l-1 8 10-12h-9l1-8z'
-  }
-];
+const icons: Record<ThemeId, string> = {
+  'clean-light': 'M3 3h18v7H3zM3 14h7v7H3zM14 14h7v7h-7z',
+  'pitch-dark': 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z',
+  retro: 'M3 3h18v18H3zM7 8h10M12 8v9',
+  fluent: 'M12 2Q4 11 4 14a8 8 0 0 0 16 0Q20 11 12 2ZM8 14q0 3 3 4',
+  solarized: 'M5 3h15v18H5zM3 7h4M3 12h4M3 17h4M11 8h5',
+  electric: 'M13 2L3 14h9l-1 8 10-12h-9l1-8z',
+};
 </script>
 
 <script lang="ts">
@@ -76,7 +57,11 @@ export default {
 </script>
 
 <template>
-  <div class="fixed bottom-6 right-6 z-[9999] flex flex-col items-end gap-3" :style="computedStyles">
+  <div
+    ref="switcher"
+    @keydown.esc="isOpen = false"
+    class="theme-switcher fixed bottom-6 right-6 z-[9999] flex flex-col items-end gap-3"
+  >
     
     <!-- Expanded panel -->
     <Transition
@@ -90,15 +75,15 @@ export default {
       <div 
         v-if="isOpen"
         :class="[
-          'flex flex-col gap-1 p-2 min-w-[170px] transition-all duration-300',
+          'relative z-10 pointer-events-auto flex flex-col gap-1 p-2 min-w-[180px] max-h-[70dvh] overflow-y-auto transition-all duration-300',
           currentTheme === 'retro'
-            ? 'bg-[#c0c0c0] border-[3px] border-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]'
+            ? 'bg-[#f5f5f3] border border-black'
             : currentTheme === 'fluent'
-              ? 'bg-white/10 border border-white/12 shadow-[0_8px_32px_0_rgba(0,0,0,0.3)] rounded-2xl backdrop-blur-xl'
+              ? 'bg-[#081433]/90 border border-white/30 shadow-[0_8px_32px_0_rgba(0,0,0,0.3)] rounded-2xl backdrop-blur-xl'
               : currentTheme === 'pitch-dark'
                 ? 'bg-[#0a0a0a] border border-[#222222] shadow-[0_4px_20px_rgba(255,255,255,0.05)] rounded-2xl'
                 : currentTheme === 'solarized'
-                  ? 'bg-[#073642] border border-[#586e75] shadow-lg rounded-lg'
+                  ? 'bg-[#fffdf4] border border-[#bccbb5] shadow-lg rounded-lg'
                   : currentTheme === 'electric'
                     ? 'bg-zinc-950 border rounded-2xl theme-electric-panel'
                     : 'bg-white/95 border border-slate-200 shadow-2xl rounded-2xl backdrop-blur-xl'
@@ -107,37 +92,39 @@ export default {
         <span 
           :class="[
             'text-[9px] font-bold uppercase tracking-widest px-2.5 pt-1.5 pb-1 select-none',
-            currentTheme === 'retro' ? 'font-mono text-black' : 'text-slate-400 opacity-80'
+            'text-[var(--text-body)]'
           ]"
         >
-          Select Palette
+          Select theme
         </span>
 
         <button
           v-for="opt in themeOptions"
-          :key="opt.value"
-          @click="selectTheme(opt.value)"
+          :key="opt.id"
+          type="button"
+          :aria-pressed="currentTheme === opt.id"
+          @click="selectTheme(opt.id)"
           :class="[
             'flex items-center gap-2.5 px-3 py-2 text-xs font-semibold select-none transition-all duration-150 w-full text-left',
-            currentTheme === opt.value
+            currentTheme === opt.id
               ? (currentTheme === 'retro'
-                  ? 'bg-blue-800 text-white font-bold border-t border-l border-blue-900 shadow-inner'
-                  : currentTheme === 'fluent'
-                    ? 'bg-white/20 text-white rounded-xl'
+                  ? 'theme-retro-btn-active font-bold border-2 border-black'
+                  : currentTheme === 'electric'
+                    ? 'theme-electric-btn-active border rounded-xl'
                     : currentTheme === 'solarized'
-                      ? 'bg-[#2aa198]/20 text-[#2aa198] rounded-md'
-                      : currentTheme === 'electric'
-                        ? 'theme-electric-btn-active border rounded-xl'
-                        : 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 rounded-xl')
+                      ? 'theme-accent-btn-active border rounded-md'
+                      : 'theme-accent-btn-active border rounded-xl')
               : (currentTheme === 'retro'
-                  ? 'hover:bg-white/10 text-black font-medium'
+                  ? 'hover:bg-black/10 text-black font-medium'
                   : currentTheme === 'fluent'
-                    ? 'hover:bg-white/10 text-white/70 hover:text-white rounded-xl'
+                    ? 'hover:bg-white/10 text-white/75 hover:text-white rounded-xl'
                     : currentTheme === 'solarized'
-                      ? 'hover:bg-white/5 text-[#839496] hover:text-[#93a1a1] rounded-md'
+                      ? 'hover:bg-[#e5eddf] text-[#183426] rounded-md'
                       : currentTheme === 'electric'
-                        ? 'theme-electric-btn-hover rounded-xl'
-                        : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white rounded-xl')
+                        ? 'theme-electric-btn-hover text-zinc-300 rounded-xl'
+                        : currentTheme === 'pitch-dark'
+                          ? 'hover:bg-white/10 text-zinc-400 hover:text-white rounded-xl'
+                          : 'hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-xl')
           ]"
         >
           <svg 
@@ -151,28 +138,30 @@ export default {
             stroke-linejoin="round" 
             class="w-4 h-4 flex-shrink-0"
           >
-            <path :d="opt.iconPath" />
+            <path :d="icons[opt.id]" />
           </svg>
-          <span :class="currentTheme === 'retro' ? 'font-bold font-mono' : 'font-sans'">{{ opt.label }}</span>
+          <span :class="currentTheme === 'retro' ? 'font-bold' : 'font-sans'">{{ opt.name }}</span>
         </button>
       </div>
     </Transition>
 
     <!-- Trigger Button -->
     <button
+      type="button"
       @click="toggleOpen"
+      :aria-expanded="isOpen"
       aria-label="Toggle theme selector panel"
       :class="[
         'w-12 h-12 flex items-center justify-center transition-all duration-300 group',
         currentTheme === 'retro'
-          ? 'bg-[#c0c0c0] border-[3px] border-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:translate-x-[2px] active:translate-y-[2px] active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]'
+          ? 'theme-retro-trigger border border-black'
           : currentTheme === 'fluent'
-            ? 'bg-white/10 border border-white/12 text-white backdrop-blur-md rounded-full shadow-lg hover:scale-105'
+            ? 'backdrop-blur-md rounded-full hover:scale-105'
             : currentTheme === 'solarized'
-              ? 'bg-[#073642] border border-[#586e75] text-[#2aa198] rounded-md hover:bg-[#0b4554]'
+              ? 'theme-accent-trigger rounded-md hover:scale-105'
               : currentTheme === 'electric'
                 ? 'bg-zinc-950 border rounded-full hover:scale-110 theme-electric-trigger'
-                : 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 rounded-full shadow-lg hover:scale-110'
+                : 'theme-accent-trigger rounded-full shadow-lg hover:scale-110'
       ]"
     >
       <svg 
@@ -186,7 +175,6 @@ export default {
         stroke-linejoin="round"
         :class="[
           'transition-transform duration-300',
-          currentTheme === 'retro' ? 'text-black' : '',
           isOpen ? 'rotate-[-30deg]' : 'rotate-0'
         ]"
       >
@@ -196,36 +184,46 @@ export default {
       </svg>
     </button>
   </div>
-
-  <Teleport to="body">
-    <div 
-      v-if="isOpen" 
-      class="fixed inset-0 z-[9998]" 
-      @click="isOpen = false"
-    />
-  </Teleport>
 </template>
 
 <style scoped>
+.theme-accent-btn-active {
+  background-color: var(--accent-subtle);
+  color: var(--accent-text);
+  border-color: var(--accent-border);
+}
+.theme-accent-trigger {
+  background-color: var(--accent-base);
+  color: var(--accent-on-solid);
+  border: 1.5px solid var(--accent-solid-border);
+}
+.theme-accent-trigger:hover {
+  background-color: var(--accent-hover);
+}
+.theme-retro-btn-active,
+.theme-retro-trigger {
+  background-color: var(--accent-base);
+  color: var(--accent-on-solid);
+}
 .theme-electric-panel {
-  border-color: var(--accent-color, #63B7B7) !important;
-  box-shadow: 0 0 15px var(--accent-color-glow, rgba(99, 183, 183, 0.15)) !important;
+  border-color: var(--accent-focus, #63B7B7) !important;
+  box-shadow: 0 0 15px var(--accent-glow, rgba(99, 183, 183, 0.25)) !important;
 }
 .theme-electric-btn-active {
-  background-color: var(--accent-color-active, rgba(99, 183, 183, 0.2)) !important;
-  color: var(--accent-color, #63B7B7) !important;
-  border-color: var(--accent-color-glow, rgba(99, 183, 183, 0.3)) !important;
+  background-color: var(--accent-subtle, rgba(99, 183, 183, 0.2)) !important;
+  color: var(--accent-text, #63B7B7) !important;
+  border-color: var(--accent-border, rgba(99, 183, 183, 0.35)) !important;
 }
 .theme-electric-btn-hover:hover {
-  background-color: var(--accent-color-hover, rgba(99, 183, 183, 0.1)) !important;
-  color: var(--accent-color, #63B7B7) !important;
+  background-color: var(--accent-subtle, rgba(99, 183, 183, 0.12)) !important;
+  color: var(--accent-text, #63B7B7) !important;
 }
 .theme-electric-trigger {
-  border-color: var(--accent-color, #63B7B7) !important;
-  color: var(--accent-color, #63B7B7) !important;
-  box-shadow: 0 0 15px var(--accent-color-glow, rgba(99, 183, 183, 0.25)) !important;
+  border-color: var(--accent-focus, #63B7B7) !important;
+  color: var(--accent-text, #63B7B7) !important;
+  box-shadow: 0 0 15px var(--accent-glow, rgba(99, 183, 183, 0.25)) !important;
 }
 .theme-electric-trigger:hover {
-  box-shadow: 0 0 25px var(--accent-color, #63B7B7) !important;
+  box-shadow: 0 0 24px var(--accent-glow, rgba(99, 183, 183, 0.45)) !important;
 }
 </style>

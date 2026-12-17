@@ -345,7 +345,7 @@ defineExpose({
       stroke="currentColor"
       :class="[
         'w-4 h-4 shrink-0 text-[var(--cms-text-subtle)] transition-transform duration-150',
-        isOpen ? 'rotate-180 text-[var(--cms-primary)]' : ''
+        isOpen ? 'rotate-180 text-[var(--cms-primary-text)]' : ''
       ]"
       aria-hidden="true"
     >

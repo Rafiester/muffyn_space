@@ -1,3 +1,4 @@
+import type { LiquidGlassSettings } from '../lib/liquidGlass';
 export type ThemeId =
   | 'clean-light'
   | 'pitch-dark'
@@ -32,6 +33,8 @@ export const ALLOWED_PUBLIC_FONTS: readonly PublicFontId[] = [
   'lora',
 ] as const;
 
+export type CleanLightLayout = 'bento' | 'list';
+
 export type LogoSource = 'builtin' | 'custom';
 
 export interface MasterLogo {
@@ -57,20 +60,25 @@ export interface SocialsMap {
   meta_description?: string | null;
   favicon_url?: string | null;
   font_family?: string | null;
+  clean_light_layout?: string | null;
   custom_logos?: MasterLogo[] | null;
   [key: string]: SocialCard | MasterLogo[] | string | null | undefined;
 }
 
 export interface ProfileData {
+  liquidGlass: LiquidGlassSettings;
   name: string;
   title: string;
   bio: string;
   avatar: string;
   active_theme?: ThemeId;
   fontFamily?: PublicFontId;
+  cleanLightLayout?: CleanLightLayout;
+  accentColor?: string;
+  /** @deprecated Legacy alias preserved for backward compatibility with existing data */
+  electricAccentColor?: string;
   meta_title?: string;
   meta_description?: string;
-  electricAccentColor?: string;
   faviconUrl?: string;
   socials: SocialsMap;
 }
@@ -78,9 +86,12 @@ export interface ProfileData {
 export interface CmsSettings {
   active_theme: ThemeId;
   fontFamily?: PublicFontId;
+  cleanLightLayout?: CleanLightLayout;
+  accentColor?: string;
+  /** @deprecated Legacy alias preserved for backward compatibility */
+  electricAccentColor?: string;
   meta_title?: string;
   meta_description?: string;
-  electricAccentColor?: string;
   faviconUrl?: string;
 }
 

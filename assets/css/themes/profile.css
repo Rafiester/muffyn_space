@@ -1,0 +1,81 @@
+@import "./clean-light.css";
+@import "./studio-poster.css";
+@import "./liquid-glass.css";
+@import "./field-notes.css";
+
+.portfolio {
+  transition: none;
+  padding-block: clamp(2rem, 5vw, 4rem) calc(2rem + env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+  color: var(--text-title);
+}
+.portfolio .profile-page { max-width: var(--page-width); }
+:where(.portfolio) .identity { text-align: center; margin-bottom: .5rem; }
+.portrait {
+  width: clamp(104px, 17vw, 132px);
+  margin: 0 auto 1.25rem;
+}
+.portrait img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; }
+.identity h1 { font-size: clamp(2.1rem, 5vw, 2.75rem); line-height: 1.15; letter-spacing: -.045em; }
+.profession { margin-top: .5rem; font-size: clamp(.9rem, 2vw, 1.08rem); font-weight: 600; }
+.biography {
+  max-width: 49ch;
+  margin: .45rem auto 0;
+  font-size: clamp(.9rem, 2vw, 1rem);
+  line-height: 1.6;
+  text-wrap: pretty;
+  color: var(--text-body);
+}
+.socials {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: fit-content;
+  margin: 1rem auto 0;
+  gap: .5rem;
+}
+.socials a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.socials a:hover { background: var(--accent-base); color: var(--accent-on-solid); }
+.destination {
+  display: flex;
+  align-items: center;
+  gap: clamp(.75rem, 2vw, 1.25rem);
+  padding: clamp(1rem, 3vw, 1.375rem);
+  min-width: 0;
+}
+.link-symbol, .link-direction { flex: none; }
+.link-direction { display: flex; gap: .5rem; align-items: center; }
+.direction { width: 1.4rem; }
+.link-copy { flex: 1; min-width: 0; }
+.link-copy h2 { color: inherit; font-size: clamp(1rem, 2.5vw, 1.25rem); line-height: 1.3; }
+.link-copy p { color: var(--text-body); font-size: clamp(.8125rem, 2vw, .9rem); margin-top: .3rem; }
+.portfolio footer { max-width: calc(100% - 112px); }
+.portfolio footer p { overflow-wrap: anywhere; }
+.portfolio footer p { opacity: 1; letter-spacing: .02em; font-weight: 500; }
+.portfolio .theme-switcher { bottom: calc(1rem + env(safe-area-inset-bottom)); right: 1rem; }
+.portfolio .theme-switcher > button {
+  color: var(--accent-text);
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+.portfolio .theme-switcher > button:hover { background: var(--accent-subtle); }
+.portfolio .profile-links { margin-bottom: 2.5rem; }
+.portfolio :is(button,a):focus-visible {
+  outline: 3px solid var(--accent-focus);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px var(--bg-app);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .destination, .direction, .socials a { transition: transform .18s, background-color .18s, box-shadow .18s; }
+  .destination:hover .direction { transform: translateX(3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portfolio, .portfolio * { transition: none !important; }
+}
+
+/* Keep canvas bleed visible up to the edge of the viewport. */
+[data-theme="electric"] .public-space { overflow-x: clip; }
+@media (max-width: 1060px) {
+  .portfolio .theme-switcher { position: absolute; }
+}

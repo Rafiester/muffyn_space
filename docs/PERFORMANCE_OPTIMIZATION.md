@@ -135,6 +135,13 @@ Prepared locally (not yet executed remotely), idempotent and non-destructive:
 - When `NUXT_PUBLIC_SUPABASE_STORAGE_BUCKET` (e.g. `muffyn-media`) is configured in production, `saveCmsData()` converts newly uploaded `data:image/*` avatar, favicon, and custom Master Logo payloads into immutable versioned Storage objects (`cacheControl: '31536000'`) and stores their public HTTPS URLs instead of multi-hundred-KB base64 Data URIs inside PostgreSQL rows.
 - Existing base64 Data URIs remain backward-compatible, local dev mode continues using `localStorage` Data URIs untouched, and if Storage upload fails or the bucket is unconfigured, saving falls back gracefully without data loss.
 
+- **Phase 2.1 Liquid Glass Wallpaper Offload (`lib/prepareWallpaper.ts`, `lib/wallpaperStore.ts`, `lib/supabaseMedia.ts`)**:
+  - Custom wallpapers (JPG/PNG/WebP `<= 5 MB`) are downscaled client-side to `<= 2560px` WebP (`0.88` quality) with a 25-byte luminance grid (`samples`) before persistence.
+  - Local dev stores immutable Blob keys (`wallpaper:<uuid>`) in IndexedDB (`muffyn-media/wallpapers`), revokes object URLs on watcher cleanup/unmount (`composables/useWallpaper.ts`), and deletes superseded keys on save.
+  - Production uploads to `wallpapers/<uuid>.<ext>` in `NUXT_PUBLIC_SUPABASE_STORAGE_BUCKET` (`cacheControl: 31536000`), strips stale local `wallpaper:` keys before DB writes, and performs best-effort cleanup of replaced or orphaned Storage objects (`removeWallpaperIfOwned`).
+  - `<LazyAdminGlassEditor>` (`7.99 kB` / `3.59 kB` gzip + `2.18 kB` CSS) is lazy-loaded only when Liquid Glass is active in CMS Appearance; `wallpaperStore.ts` (`0.57 kB`) is dynamically imported only when resolving a `wallpaper:` reference; unrelated public themes never render `.glass-wall` or request `/aurora.svg`.
+  - Total production build `.output` after Phase 2.1: `3.72 MB` (`870 kB` gzip) with zero new npm dependencies and zero DB migrations.
+
 ### 4.4 Supabase Keep-Alive Workflow Audit
 
 - Audited [.github/workflows/supabase-keep-alive.yml](../.github/workflows/supabase-keep-alive.yml): already minimal and free-tier safe (`profiles?select=id&limit=1`, publishable key only, body discarded via `/dev/null`, twice-daily schedule, `permissions: {}`, `timeout-minutes: 2`, concurrency guard, no `actions/checkout` or Node setup). No changes required.
@@ -207,7 +214,7 @@ Prepared locally (not yet executed remotely), idempotent and non-destructive:
 
 ### Pending Manual Production Steps & Telemetry (Not Yet Verified)
 1. Apply [docs/migrations/phase-0.2-single-owner.sql](migrations/phase-0.2-single-owner.sql) and then [docs/migrations/phase-1.8-performance-and-storage.sql](migrations/phase-1.8-performance-and-storage.sql) in the Supabase SQL Editor.
-2. *(Recommended)* Create public bucket `muffyn-media` in Supabase Storage, apply the Storage RLS policy template in `phase-1.8-performance-and-storage.sql`, and set `NUXT_PUBLIC_SUPABASE_STORAGE_BUCKET=muffyn-media` in Vercel.
+2. *(Recommended)* Create public bucket `muffyn-media` in Supabase Storage (set max file size to `5 MB` if enabling custom Liquid Glass wallpapers under `wallpapers/`), apply the Storage RLS policy template in `phase-1.8-performance-and-storage.sql`, and set `NUXT_PUBLIC_SUPABASE_STORAGE_BUCKET=muffyn-media` in Vercel. *(Note: Live production Supabase Storage wallpaper upload has not yet been tested without remote credentials.)*
 3. *(Optional)* Generate a 32+ character random token for `NUXT_ISR_BYPASS_TOKEN` (Server-only env var in Vercel — do not prefix with `NUXT_PUBLIC_`) to enable instant on-demand ISR revalidation on CMS save.
 4. Set Vercel Function Region to match the Supabase project region.
 5. Configure GitHub Actions secrets (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`) for `.github/workflows/supabase-keep-alive.yml`.

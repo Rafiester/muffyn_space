@@ -11,7 +11,7 @@
 }
 
 .cms-range:focus-visible {
-  outline: 2px solid var(--cms-focus, #0c66e4);
+  outline: 2px solid var(--cms-focus, #387a7a);
   outline-offset: 2px;
 }
 
@@ -21,8 +21,8 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--cms-primary, #0c66e4);
-  border: 2px solid var(--cms-surface-elevated, #ffffff);
+  background: var(--cms-primary, #63b7b7);
+  border: 2px solid var(--cms-primary-border, #387a7a);
   box-shadow: 0 1px 3px rgba(9, 30, 66, 0.25);
   cursor: pointer;
 }
@@ -31,8 +31,8 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--cms-primary, #0c66e4);
-  border: 2px solid var(--cms-surface-elevated, #ffffff);
+  background: var(--cms-primary, #63b7b7);
+  border: 2px solid var(--cms-primary-border, #387a7a);
   box-shadow: 0 1px 3px rgba(9, 30, 66, 0.25);
   cursor: pointer;
 }

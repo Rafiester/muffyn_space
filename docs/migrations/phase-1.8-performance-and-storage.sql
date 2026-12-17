@@ -123,7 +123,8 @@ COMMIT;
 -- Supabase Storage (reducing Postgres egress and SSR HTML payload size):
 --
 -- 1) In Supabase Dashboard -> Storage, create a PUBLIC bucket named: muffyn-media
---    (Allowed MIME types: image/png, image/jpeg, image/webp, image/x-icon; max 1 MB).
+--    (Allowed MIME types: image/png, image/jpeg, image/webp, image/x-icon; max 5 MB to support
+--    Liquid Glass custom wallpapers under wallpapers/; avatars/favicons/logos remain <= 1 MB client-side).
 -- 2) Set Vercel env var: NUXT_PUBLIC_SUPABASE_STORAGE_BUCKET=muffyn-media
 -- 3) Apply owner-only write policies on storage.objects:
 --

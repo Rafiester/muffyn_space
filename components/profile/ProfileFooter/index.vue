@@ -1,21 +1,11 @@
 <script setup lang="ts">
-defineProps<{
-  name: string;
-  isRetro: boolean;
-}>();
-
-const currentYear = new Date().getFullYear();
+const COPYRIGHT_TEXT = '© 2026 Rafi Ramadhan';
 </script>
 
 <template>
   <footer class="text-center mt-auto px-4 z-10 relative">
-    <p 
-      :class="[
-        'text-[11px] uppercase tracking-widest opacity-60',
-        isRetro ? 'font-mono text-black font-bold' : 'font-sans text-[var(--text-body)]'
-      ]"
-    >
-      &copy; {{ currentYear }} RAFIESTER &bull; PERSONAL SPACE
+    <p class="text-[11px] tracking-widest opacity-60 font-sans text-[var(--text-body)]">
+      {{ COPYRIGHT_TEXT }}
     </p>
   </footer>
 </template>

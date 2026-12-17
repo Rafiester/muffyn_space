@@ -81,3 +81,42 @@ export async function uploadDataUriToStorageIfConfigured(
 
   return { url: data.publicUrl, uploaded: true };
 }
+
+export async function uploadWallpaper(client: SupabaseClient, bucket: string, blob: Blob) {
+  if (!bucket) throw new Error('Configure Supabase Storage before saving a custom wallpaper.');
+  const ext = MIME_TO_EXT[blob.type.toLowerCase()];
+  if (!ext || ext === 'ico') throw new Error('Unsupported wallpaper image format.');
+  const path = 'wallpapers/' + crypto.randomUUID() + '.' + ext;
+  const storage = client.storage.from(bucket);
+  const { error } = await storage.upload(path, blob, {
+    cacheControl: '31536000', contentType: blob.type, upsert: false,
+  });
+  if (error) throw new Error('Wallpaper upload failed. Check Storage permissions and file limits.');
+  return { url: storage.getPublicUrl(path).data.publicUrl, path };
+}
+
+/**
+ * Best-effort removal of a superseded or orphaned wallpaper inside the configured bucket.
+ */
+export async function removeWallpaperIfOwned(
+  client: SupabaseClient,
+  bucket: string,
+  urlOrPath: string | null | undefined,
+): Promise<void> {
+  if (!bucket || !urlOrPath) return;
+  let objectPath: string | null = null;
+  if (/^wallpapers\/[\w-]+\.(jpg|png|webp)$/.test(urlOrPath)) {
+    objectPath = urlOrPath;
+  } else {
+    const marker = `/storage/v1/object/public/${bucket}/`;
+    const idx = urlOrPath.indexOf(marker);
+    if (idx !== -1) {
+      const candidate = urlOrPath.slice(idx + marker.length);
+      if (/^wallpapers\/[\w-]+\.(jpg|png|webp)$/.test(candidate)) {
+        objectPath = candidate;
+      }
+    }
+  }
+  if (!objectPath) return;
+  await client.storage.from(bucket).remove([objectPath]).catch(() => {});
+}

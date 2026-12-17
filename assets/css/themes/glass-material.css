@@ -1,0 +1,35 @@
+/* Shared by the public theme and the isolated CMS miniature. */
+.glass-wall {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #081433;
+  z-index: -1;
+  pointer-events: none;
+}
+.glass-wall::before, .glass-wall::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.glass-wall::before {
+  inset: calc(-2 * var(--wall-blur));
+  background: var(--wallpaper) var(--wall-position) / cover no-repeat;
+  filter: brightness(var(--wall-brightness)) blur(var(--wall-blur));
+}
+.glass-wall::after { background: var(--wall-veil); }
+.glass-preview .glass-pane,
+[data-theme="fluent"] .portfolio :is(.destination, .socials, .portrait, .theme-switcher > button) {
+  background: var(--glass-fallback);
+  border: 1px solid #ffffff52;
+  color: var(--glass-ink);
+  box-shadow: inset 1px 1px 2px #ffffff80, inset 0 -2px 5px #ffffff30, 0 6px 20px #0002;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-preview .glass-pane,
+  [data-theme="fluent"] .portfolio :is(.destination, .socials, .portrait, .theme-switcher > button) {
+    background: linear-gradient(120deg, #ffffff27, transparent 28% 73%, #ffffff1f), var(--glass-fill);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(155%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(155%);
+  }
+}

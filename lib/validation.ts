@@ -1,24 +1,16 @@
-export const DEFAULT_PUBLIC_ACCENT = '#63B7B7' as const;
+import { DEFAULT_ACCENT_COLOR, normalizeAccentColor } from './accentColor';
+
+export const DEFAULT_PUBLIC_ACCENT = DEFAULT_ACCENT_COLOR;
 
 /**
- * Validates a 3- or 6-digit HEX color and normalizes 3-digit shorthand to 6-digit HEX.
- * Falls back safely to DEFAULT_PUBLIC_ACCENT (#63B7B7) when missing or invalid.
+ * Validates a 3- or 6-digit HEX color and normalizes it to uppercase '#RRGGBB'.
+ * Delegates to lib/accentColor.ts to avoid duplicated color logic.
  */
 export function normalizeHexColor(
   raw: unknown,
-  fallback: string = DEFAULT_PUBLIC_ACCENT,
+  fallback: string = DEFAULT_ACCENT_COLOR,
 ): string {
-  if (typeof raw !== 'string') return fallback;
-  const trimmed = raw.trim();
-  const match3 = /^#([0-9a-fA-F]{3})$/.exec(trimmed);
-  if (match3) {
-    const [r, g, b] = match3[1].split('');
-    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
-  }
-  if (/^#([0-9a-fA-F]{6})$/.test(trimmed)) {
-    return trimmed;
-  }
-  return fallback;
+  return normalizeAccentColor(raw, fallback);
 }
 
 const ALLOWED_URL_PROTOCOLS = new Set(['https:', 'http:', 'mailto:', 'tel:']);

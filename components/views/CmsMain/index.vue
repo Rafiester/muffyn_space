@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { shallowRef, ref, computed, nextTick, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
+import { themeDisplayNames } from '../../../lib/themeCatalog';
+import { shallowRef, ref, computed, watch, nextTick, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
 import type { Subscription } from '@supabase/supabase-js';
 import '../../../assets/css/cms/index.css';
 import { useCmsAuth } from '../../../composables/useCmsAuth';
 import { useCmsTheme } from '../../../composables/useCmsTheme';
 import { useProfileData } from '../../../composables/useProfileData';
+import {
+  applyAccentTokensToDocument,
+  clearAccentTokensFromDocument,
+  DEFAULT_ACCENT_COLOR,
+  deriveCmsAccentTokens,
+  parseHexColor,
+} from '../../../lib/accentColor';
 import { extractSocialCards, normalizeProfile } from '../../../lib/dataNormalizer';
 import {
   formatLogoDeleteBlockedMessage,
@@ -26,7 +34,6 @@ import type {
   SettingsSubTab,
   SocialCard,
   SocialsMap,
-  ThemeId,
 } from '../../../types/cms';
 import type { CmsToastMessage } from '../../admin/ui/CmsToast.vue';
 
@@ -49,6 +56,8 @@ const profile = ref<ProfileData>(normalizeProfile(null));
 const links = ref<LinkItem[]>([]);
 const customLogos = ref<MasterLogo[]>([]);
 const profileId = shallowRef<string | null>(null);
+const draftWallpaper = shallowRef<Blob>();
+const processingWallpaper = ref(false);
 const savedSnapshot = shallowRef('');
 const showDiscardDialog = shallowRef(false);
 const deleteTargetIndex = shallowRef<number | null>(null);
@@ -57,15 +66,6 @@ const socialsEditorRef = useTemplateRef<InstanceType<typeof AdminSocialsEditor>>
 const loginHistory = ref<LoginHistoryEntry[]>([]);
 
 const isDevLocalMode = Boolean(import.meta.dev && mode.isLocalMode);
-
-const themeDisplayNames: Record<ThemeId, string> = {
-  'clean-light': 'Clean Light',
-  'pitch-dark': 'Pitch Dark',
-  retro: '90s Retro',
-  fluent: 'Fluent Glass',
-  solarized: 'Solarized Dark',
-  electric: 'Electric Border',
-};
 
 const totalLinksCount = computed(() => links.value.length);
 const activeLinksCount = computed(() => links.value.filter((l) => l.is_active !== false).length);
@@ -85,6 +85,29 @@ const faviconUrl = computed(() => {
   const candidate = profile.value?.faviconUrl || profile.value?.avatar;
   return candidate && isSafeImageSrc(candidate) ? candidate : '/favicon.ico';
 });
+
+const lastValidAccent = shallowRef<string>(DEFAULT_ACCENT_COLOR);
+
+watch(
+  () => profile.value.accentColor,
+  (val) => {
+    const parsed = parseHexColor(val);
+    if (parsed) {
+      lastValidAccent.value = parsed;
+    } else if (!val || !val.trim()) {
+      lastValidAccent.value = DEFAULT_ACCENT_COLOR;
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  [lastValidAccent, cmsTheme],
+  ([accent, modeName]) => {
+    applyAccentTokensToDocument(deriveCmsAccentTokens(accent, modeName));
+  },
+  { immediate: true },
+);
 
 const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#101214' : '#F7F8FA'));
 
@@ -197,6 +220,7 @@ onBeforeUnmount(() => {
   if (toastTimer) {
     clearTimeout(toastTimer);
   }
+  clearAccentTokensFromDocument();
   authSubscription?.unsubscribe();
 });
 
@@ -207,6 +231,12 @@ const handleProfileChange = (key: keyof ProfileData, value: ProfileData[keyof Pr
     [key]: value,
   };
 };
+
+function updateGlass(value: ProfileData['liquidGlass'], blob?: Blob) {
+  if (saving.value) return;
+  if (blob || !value.backgroundImage) draftWallpaper.value = blob;
+  handleProfileChange('liquidGlass', value);
+}
 
 const handleSettingsChange = (key: keyof CmsSettings, value: string) => {
   saveError.value = false;
@@ -314,6 +344,7 @@ const confirmDiscardChanges = () => {
       customLogos?: MasterLogo[];
     };
     saveError.value = false;
+    draftWallpaper.value = undefined;
     profile.value = parsed.profile;
     links.value = parsed.links;
     customLogos.value = parsed.customLogos || [];
@@ -363,18 +394,16 @@ const saveAllChanges = async () => {
     }
   }
 
-  // Validate Electric theme accent color if selected; reveal Settings -> Appearance on failure
-  if (profile.value.active_theme === 'electric') {
-    const hexVal = (profile.value.electricAccentColor || '').trim();
-    if (hexVal && !/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(hexVal)) {
-      saveError.value = true;
-      activeTab.value = 'settings';
-      activeSettingsTab.value = 'appearance';
-      await nextTick();
-      document.getElementById('electric-accent')?.focus();
-      showToast('Enter a valid 3- or 6-digit HEX color for the Electric border accent.', 'error');
-      return;
-    }
+  // Validate Global Accent Color; reveal Settings -> Appearance on failure
+  const hexVal = (profile.value.accentColor || '').trim();
+  if (hexVal && !parseHexColor(hexVal)) {
+    saveError.value = true;
+    activeTab.value = 'settings';
+    activeSettingsTab.value = 'appearance';
+    await nextTick();
+    document.getElementById('global-accent-color')?.focus();
+    showToast('Enter a valid 3- or 6-digit HEX color (for example #63B7B7).', 'error');
+    return;
   }
 
   // Validate links before publishing; auto-expand and focus the first invalid field
@@ -419,6 +448,7 @@ const saveAllChanges = async () => {
       profileId.value,
       customLogos.value,
       previousSnapshot,
+      draftWallpaper.value,
     );
     if (!result.ok) {
       saveError.value = true;
@@ -427,6 +457,7 @@ const saveAllChanges = async () => {
     }
 
     if (result.profile) {
+      draftWallpaper.value = undefined;
       profile.value = result.profile;
     }
     if (result.links) {
@@ -574,7 +605,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance', settingsSection?: Setti
     />
 
     <!-- Main Workspace Column -->
-    <div class="cms-workspace">
+    <div class="cms-workspace" :class="{ 'grid-cols-1': activeTab === 'settings' }">
       <AdminTopbar
         :active-tab="activeTab"
         :settings-tab="activeSettingsTab"
@@ -860,6 +891,11 @@ const navigateToTab = (tab: AdminTabType | 'appearance', settingsSection?: Setti
           </AdminUiCmsPageHeader>
 
           <AdminSettingsEditor
+            :profile="profile"
+            :draft-wallpaper="draftWallpaper"
+            :inert="saving"
+            @glass="updateGlass"
+            @processing="processingWallpaper = $event"
             :active-tab="activeSettingsTab"
             :custom-logos="customLogos"
             :socials="profile.socials"
@@ -867,9 +903,10 @@ const navigateToTab = (tab: AdminTabType | 'appearance', settingsSection?: Setti
             :settings="{
               active_theme: profile.active_theme || 'clean-light',
               fontFamily: profile.fontFamily || 'default',
+              cleanLightLayout: profile.cleanLightLayout || 'bento',
+              accentColor: profile.accentColor,
               meta_title: profile.meta_title,
               meta_description: profile.meta_description,
-              electricAccentColor: profile.electricAccentColor,
               faviconUrl: profile.faviconUrl
             }"
             @tab-change="(tab) => { activeSettingsTab = tab; }"
@@ -907,7 +944,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance', settingsSection?: Setti
           <button
             v-if="hasUnsavedChanges"
             type="button"
-            :disabled="saving"
+            :disabled="saving || processingWallpaper"
             class="cms-btn cms-btn-secondary w-full sm:w-auto"
             @click="showDiscardDialog = true"
           >
@@ -915,7 +952,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance', settingsSection?: Setti
           </button>
           <button
             type="button"
-            :disabled="saving"
+            :disabled="saving || processingWallpaper"
             class="cms-btn cms-btn-primary w-full sm:w-auto min-w-[140px] sm:h-10"
             @click="saveAllChanges"
           >

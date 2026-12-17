@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, type CSSProperties } from 'vue';
 import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
+import { DEFAULT_ACCENT_COLOR, normalizeAccentColor } from '../../../lib/accentColor';
 import { NO_LINK_ICON, resolveMasterLogo } from '../../../lib/logoRegistry';
-import {
-  DEFAULT_PUBLIC_ACCENT,
-  getSafeHref,
-  isSafeImageSrc,
-  normalizeHexColor,
-} from '../../../lib/validation';
+import { getSafeHref, isSafeImageSrc } from '../../../lib/validation';
 import type { LinkItem, MasterLogo, ThemeId } from '../../../types/cms';
 
 const ElectricBorder = defineAsyncComponent(() => import('../../ui/ElectricBorder/index.vue'));
@@ -15,93 +11,17 @@ const ElectricBorder = defineAsyncComponent(() => import('../../ui/ElectricBorde
 const props = defineProps<{
   link: LinkItem;
   theme: ThemeId;
+  accentColor?: string;
   electricAccentColor?: string;
   customLogos?: readonly MasterLogo[];
 }>();
 
-const isRetro = computed(() => props.theme === 'retro');
-const isDark = computed(() => ['pitch-dark', 'solarized', 'fluent', 'electric'].includes(props.theme));
+const isElectric = computed(() => props.theme === 'electric');
+const classic = computed(() => isElectric.value || props.theme === 'pitch-dark');
 
-const activeAccentColor = computed(() =>
-  props.theme === 'electric'
-    ? normalizeHexColor(props.electricAccentColor, DEFAULT_PUBLIC_ACCENT)
-    : undefined,
+const resolvedAccent = computed<string>(() =>
+  normalizeAccentColor(props.accentColor ?? props.electricAccentColor, DEFAULT_ACCENT_COLOR),
 );
-
-const featuredBarStyle = computed<CSSProperties>(() => {
-  if (props.theme === 'electric' && activeAccentColor.value) {
-    return { backgroundColor: activeAccentColor.value };
-  }
-  if (props.theme === 'clean-light' || props.theme === 'pitch-dark') {
-    return { backgroundColor: DEFAULT_PUBLIC_ACCENT };
-  }
-  if (props.theme === 'solarized') {
-    return { backgroundColor: '#2aa198' };
-  }
-  return {};
-});
-
-const featuredBadgeStyle = computed<CSSProperties>(() => {
-  if (props.theme === 'electric' && activeAccentColor.value) {
-    return {
-      backgroundColor: `${activeAccentColor.value}1a`,
-      color: activeAccentColor.value,
-      borderColor: `${activeAccentColor.value}33`,
-    };
-  }
-  if (props.theme === 'clean-light') {
-    return {
-      backgroundColor: 'rgba(99, 183, 183, 0.14)',
-      color: '#286969',
-      borderColor: 'rgba(99, 183, 183, 0.35)',
-    };
-  }
-  if (props.theme === 'pitch-dark') {
-    return {
-      backgroundColor: 'rgba(99, 183, 183, 0.16)',
-      color: '#8cd4d4',
-      borderColor: 'rgba(99, 183, 183, 0.35)',
-    };
-  }
-  if (props.theme === 'solarized') {
-    return {
-      backgroundColor: 'rgba(42, 161, 152, 0.16)',
-      color: '#2aa198',
-      borderColor: 'rgba(42, 161, 152, 0.35)',
-    };
-  }
-  return {};
-});
-
-const featuredRingStyle = computed<CSSProperties>(() => {
-  if (!props.link.featured || props.theme === 'retro') return {};
-  if (props.theme === 'electric' && activeAccentColor.value) {
-    return {
-      boxShadow: `0 0 0 2px ${activeAccentColor.value}33`,
-    };
-  }
-  if (props.theme === 'clean-light' || props.theme === 'pitch-dark') {
-    return {
-      boxShadow: '0 0 0 2px rgba(99, 183, 183, 0.22)',
-    };
-  }
-  return {};
-});
-
-const cardInlineStyle = computed(() => ({
-  ...customGlowStyle.value,
-  ...featuredRingStyle.value,
-}));
-
-const customGlowStyle = computed(() => {
-  if (activeAccentColor.value) {
-    return {
-      '--hover-glow': `${activeAccentColor.value}1c`, // hex + 11% opacity
-      '--hover-border': activeAccentColor.value
-    } as Record<string, string>;
-  }
-  return {};
-});
 
 const isNoIcon = computed(() => !props.link.icon || props.link.icon === NO_LINK_ICON);
 const isCustomImage = computed(() => {
@@ -109,56 +29,67 @@ const isCustomImage = computed(() => {
   const resolved = resolveMasterLogo(props.link.icon, props.customLogos || []);
   return resolved?.source === 'custom' || isSafeImageSrc(props.link.icon);
 });
+
+const iconContainerStyle = computed<CSSProperties>(() => {
+  return isCustomImage.value
+    ? { backgroundColor: 'var(--accent-subtle)', borderColor: 'var(--accent-border)' }
+    : {
+        backgroundColor: 'var(--accent-subtle)',
+        color: 'var(--accent-text)',
+        borderColor: 'var(--accent-border)',
+      };
+});
 </script>
 
 <template>
-  <!-- Outer spacer gives the canvas its 60px bleed room without inflating containerRef -->
-  <div :class="theme === 'electric' ? 'w-full py-[60px]' : 'w-full'">
+  <a v-if="!classic" class="destination" :class="{ featured: link.featured }"
+    :href="getSafeHref(link.url)" target="_blank" rel="noopener noreferrer">
+    <span class="link-symbol" v-if="!isNoIcon && (theme !== 'retro' || isCustomImage)">
+      <UiSocialLogoIcon :icon="link.icon" :custom-logos="customLogos || []" size-class="w-7 h-7" :stroke-width="2" />
+    </span>
+    <span v-if="theme === 'clean-light' && link.featured" class="bento-label" aria-hidden="true">Featured</span>
+    <div class="link-copy">
+      <h2>
+        <span v-if="link.featured" class="sr-only">Featured, </span>
+        <span>{{ link.title }}</span>
+        <svg v-if="link.featured && theme === 'fluent'" aria-hidden="true" class="glass-star" width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+          <path d="m12 1 3.3 7 7.7 1-5.6 5.5 1.4 7.5-6.8-3.6L5.2 22l1.4-7.5L1 9l7.7-1Z"/>
+        </svg>
+      </h2>
+      <p v-if="link.description">{{ link.description }}</p>
+    </div>
+    <span class="link-direction" aria-hidden="true">
+      <svg class="direction" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path v-if="theme === 'fluent'" d="m9 5 7 7-7 7"/>
+        <path v-else-if="theme === 'solarized'" d="M2 14Q10 10 22 12M15 5Q19 8 22 12L14 19"/>
+        <path v-else d="M5 19 19 5M5 5h14v14"/>
+      </svg>
+    </span>
+  </a>
+
+  <!-- Electric canvas needs 60px bleed room. -->
+  <div v-else :class="isElectric ? 'w-full py-[60px]' : 'w-full'">
     <component
-      :is="theme === 'electric' ? ElectricBorder : 'div'"
-      v-bind="theme === 'electric' ? { color: activeAccentColor, borderRadius: 16, chaos: 0.12, style: { borderRadius: '16px' } } : {}"
+      :is="isElectric ? ElectricBorder : 'div'"
+      v-bind="isElectric ? { color: resolvedAccent, borderRadius: 16, chaos: 0.12, style: { borderRadius: '16px' } } : {}"
       class="w-full"
     >
     <a
       :href="getSafeHref(link.url)"
       target="_blank"
       rel="noopener noreferrer"
-      :style="cardInlineStyle"
-      :class="[
-        'group relative block w-full px-6 py-4 md:px-8 md:py-5 overflow-hidden transition-all duration-300',
-        theme === 'electric'
-          ? 'bg-zinc-900/90 text-white rounded-2xl border-0'
-          : 'theme-card',
-        isRetro 
-          ? 'bg-white text-black border-[3px] border-black shadow-[5px_5px_0px_0px_rgba(0,0,0,1)] rounded-none hover:bg-yellow-50' 
-          : 'hover:scale-[1.01]',
-        link.featured && isRetro ? 'bg-cyan-200 border-[3.5px]' : '',
-        link.featured && theme === 'fluent' ? 'ring-2 ring-indigo-500/20' : ''
-      ]"
+      :style="link.featured ? { boxShadow: '0 0 0 2px var(--accent-glow)' } : {}"
+      :class="['group relative block w-full px-6 py-4 md:px-8 md:py-5 overflow-hidden transition-all duration-300 hover:scale-[1.01]',
+        isElectric ? 'bg-zinc-900/90 text-white rounded-2xl border-0' : 'theme-card']"
     >
-      <!-- Featured Accent Indicator -->
-      <div 
-        v-if="link.featured"
-        :class="[
-          'absolute top-0 left-0 w-2 h-full',
-          isRetro ? 'bg-black' : theme === 'fluent' ? 'bg-indigo-600' : ''
-        ]"
-        :style="featuredBarStyle"
-      />
+      <div v-if="link.featured" class="absolute top-0 left-0 w-2 h-full bg-[var(--accent-focus)]" />
 
       <div class="flex items-center gap-4 relative z-10">
-        <!-- Icon Container (Omitted cleanly when No icon is selected) -->
+        <!-- Icon Container (Omitted cleanly when No icon is selected; preserves raster logo colors) -->
         <div
           v-if="!isNoIcon"
-          :class="[
-            'flex items-center justify-center p-3 transition-transform duration-300 group-hover:scale-110 shrink-0',
-            isRetro 
-              ? 'bg-black text-white border-2 border-black rounded-none shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]' 
-              : isDark
-                ? 'bg-slate-950 text-slate-100 rounded-xl'
-                : 'bg-slate-100 text-slate-800 rounded-xl'
-          ]"
-          :style="activeAccentColor && !isCustomImage ? { color: activeAccentColor, backgroundColor: `${activeAccentColor}12` } : activeAccentColor ? { backgroundColor: `${activeAccentColor}12` } : {}"
+          class="flex items-center justify-center p-3 transition-transform duration-300 group-hover:scale-110 shrink-0 rounded-xl border"
+          :style="iconContainerStyle"
         >
           <UiSocialLogoIcon
             :icon="link.icon"
@@ -171,58 +102,19 @@ const isCustomImage = computed(() => {
         <!-- Text Area -->
         <div class="flex-1 text-left min-w-0">
           <div class="flex items-center gap-2">
-            <h3 
-              :class="[
-                'text-base font-bold truncate leading-tight',
-                isRetro 
-                  ? 'font-mono uppercase font-black tracking-tight text-black' 
-                  : theme === 'electric'
-                    ? 'font-sans text-zinc-100'
-                    : 'font-sans text-[var(--text-title)]'
-              ]"
-            >
-              {{ link.title }}
-            </h3>
-            <span 
-              v-if="link.featured"
-              :class="[
-                'text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full select-none border',
-                isRetro 
-                  ? 'bg-black text-white rounded-none border-black font-black' 
-                  : theme === 'fluent'
-                    ? 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20'
-                    : ''
-              ]"
-              :style="featuredBadgeStyle"
-            >
+            <h3 class="text-base font-bold truncate leading-tight font-sans"
+              :class="isElectric ? 'text-zinc-100' : 'text-[var(--text-title)]'">{{ link.title }}</h3>
+            <span v-if="link.featured" class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 select-none border rounded-full"
+              style="background-color:var(--accent-subtle);color:var(--accent-text);border-color:var(--accent-border)">
               Featured
             </span>
           </div>
-          <p 
-            :class="[
-              'text-xs mt-1 truncate',
-              isRetro 
-                ? 'font-mono text-black font-medium' 
-                : theme === 'electric'
-                  ? 'font-sans text-zinc-400'
-                  : 'font-sans text-[var(--text-body)]'
-            ]"
-          >
+          <p class="text-xs mt-1 truncate font-sans" :class="isElectric ? 'text-zinc-400' : 'text-[var(--text-body)]'">
             {{ link.description }}
           </p>
         </div>
-
-        <!-- Arrow/Link Indicator -->
-        <div 
-          :class="[
-            'transition-all duration-300 shrink-0',
-            isRetro 
-              ? 'text-black group-hover:translate-x-1.5' 
-              : theme === 'electric'
-                ? 'group-hover:translate-x-1'
-                : 'text-[var(--text-body)] group-hover:text-[var(--text-title)] group-hover:translate-x-1'
-          ]"
-          :style="theme === 'electric' && activeAccentColor ? { color: activeAccentColor } : {}"
+        <div class="transition-all duration-300 shrink-0 text-[var(--text-body)] group-hover:text-[var(--accent-text)] group-hover:translate-x-1"
+          :style="isElectric ? { color: 'var(--accent-text)' } : {}"
         >
           <svg 
             xmlns="http://www.w3.org/2000/svg" 
@@ -240,12 +132,12 @@ const isCustomImage = computed(() => {
         </div>
       </div>
 
-      <!-- Modern Minimalist Soft Glow Overlay -->
+      <!-- Electric Theme Soft Glow Overlay (Exclusive to Electric Border theme) -->
       <div 
-        v-if="activeAccentColor"
+        v-if="isElectric"
         class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
         :style="{
-          background: `radial-gradient(circle at 10% 20%, ${activeAccentColor}0a 0%, transparent 50%)`
+          background: 'radial-gradient(circle at 10% 20%, var(--accent-glow) 0%, transparent 55%)'
         }"
       />
     </a>

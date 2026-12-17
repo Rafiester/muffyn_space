@@ -88,7 +88,7 @@ onBeforeUnmount(() => {
     <!-- Brand Header -->
     <div class="h-[60px] px-4 border-b border-[var(--cms-border-subtle)] flex items-center justify-between shrink-0">
       <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-8 h-8 rounded-[var(--cms-radius-nav)] bg-[var(--cms-blue-bg)] border border-[var(--cms-blue-border)] text-[var(--cms-primary)] flex items-center justify-center shrink-0">
+        <div class="w-8 h-8 rounded-[var(--cms-radius-nav)] bg-[var(--cms-blue-bg)] border border-[var(--cms-blue-border)] text-[var(--cms-blue-fg)] flex items-center justify-center shrink-0">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-[18px] h-[18px]" aria-hidden="true">
             <rect x="3" y="3" width="7" height="7" rx="1.5" />
             <rect x="14" y="3" width="7" height="7" rx="1.5" />
@@ -143,7 +143,7 @@ onBeforeUnmount(() => {
               <span
                 v-if="activeTab === item.id"
                 aria-hidden="true"
-                class="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--cms-primary)]"
+                class="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--cms-focus)]"
               />
 
               <span class="shrink-0 flex items-center justify-center" aria-hidden="true">

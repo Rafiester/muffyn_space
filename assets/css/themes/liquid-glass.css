@@ -1,0 +1,39 @@
+@import "./glass-material.css";
+[data-theme="fluent"] {
+  --bg-app: #081433;
+  --text-title: white;
+  --text-body: #eff5ff;
+  --page-width: 784px;
+}
+[data-theme="fluent"] .portfolio {
+  isolation: isolate;
+  --text-title: var(--glass-ink);
+  --text-body: var(--glass-secondary);
+}
+[data-theme="fluent"] .portfolio > .glass-wall { position: fixed; height: 100lvh; }
+[data-theme="fluent"] :is(.identity, .destination, footer) { text-shadow: var(--glass-shadow); }
+[data-theme="fluent"] .portfolio .portrait {
+  padding: 2px;
+  border-color: #ffffff94;
+  border-radius: 50%;
+  box-shadow: 0 4px 11px -3px #92ecff, 0 6px 24px #02061b55;
+}
+[data-theme="fluent"] .destination { border-radius: 24px; }
+[data-theme="fluent"] .theme-switcher { --text-body: #eff5ff; color: white; }
+[data-theme="fluent"] .socials { padding: 3px 8px; gap: .125rem; border-radius: 28px; }
+[data-theme="fluent"] .socials a:hover { background: var(--accent-base); color: var(--accent-on-solid); }
+[data-theme="fluent"] .glass-star {
+  display: inline;
+  margin-left: .3rem;
+  vertical-align: -.1em;
+  color: var(--accent-base);
+  filter: drop-shadow(0 1px 2px #06132a);
+  stroke: var(--accent-text);
+}
+[data-theme="fluent"] .destination:hover { border-color: var(--accent-text); }
+
+[data-theme="fluent"] .destination { padding: .85rem clamp(1.1rem, 4vw, 1.6rem); gap: 1.1rem; }
+[data-theme="fluent"] .profile-links { gap: 11px; }
+[data-theme="fluent"] .link-copy p { margin-top: .1rem; }
+[data-theme="fluent"] .profession { font-weight: 400; }
+[data-theme="fluent"] .socials { gap: .45rem; }

@@ -21,35 +21,38 @@
   --cms-text-secondary: #44546F;
   --cms-text-subtle: #55637A;
 
-  /* Primary Interaction (Light) */
-  --cms-primary: #0C66E4;
-  --cms-primary-hover: #0055CC;
-  --cms-primary-hovered: #0055CC;
-  --cms-primary-pressed: #09326C;
-  --cms-primary-fg: #FFFFFF;
-  --cms-primary-subtle: #E9F2FF;
-  --cms-primary-subtle-hovered: #CCE0FF;
-  --cms-focus: #0C66E4;
-  --cms-focus-ring-soft: rgba(12, 102, 228, 0.2);
+  /* Primary Interaction (Light — driven dynamically by Global Accent Color, default #63B7B7) */
+  --cms-primary: var(--accent-base, #63B7B7);
+  --cms-primary-hover: var(--accent-hover, #58A3A3);
+  --cms-primary-hovered: var(--accent-hover, #58A3A3);
+  --cms-primary-pressed: var(--accent-pressed, #4D8F8F);
+  --cms-primary-fg: var(--accent-on-solid, #172B4D);
+  --cms-primary-border: var(--accent-solid-border, #387A7A);
+  --cms-primary-text: var(--accent-text, #286565);
+  --cms-primary-subtle: var(--accent-subtle, #EBF5F5);
+  --cms-primary-subtle-hovered: var(--accent-subtle-hover, #DCEFEF);
+  --cms-focus: var(--accent-focus, #387A7A);
+  --cms-focus-ring-soft: var(--accent-glow, rgba(99, 183, 183, 0.24));
 
   /* Visit Space Pastel Action (Light) */
-  --cms-visit-bg: #E9F2FF;
-  --cms-visit-fg: #0055CC;
-  --cms-visit-hover: #CCE0FF;
+  --cms-visit-bg: var(--accent-subtle, #EBF5F5);
+  --cms-visit-fg: var(--accent-text, #286565);
+  --cms-visit-hover: var(--accent-subtle-hover, #DCEFEF);
 
-  /* Pastel Accents (Light — WCAG AA Pairs) */
-  --cms-blue-bg: #E9F2FF;
-  --cms-blue-fg: #0055CC;
-  --cms-blue-border: #CCE0FF;
+  /* Accent-Driven Interactive Pastel Surface (Light) */
+  --cms-blue-bg: var(--accent-subtle, #EBF5F5);
+  --cms-blue-fg: var(--accent-text, #286565);
+  --cms-blue-border: var(--accent-border, #C5E4E4);
 
   --cms-lavender-bg: #F3F0FF;
   --cms-lavender-fg: #5E4DB2;
   --cms-lavender-border: #DFD8FD;
 
+  /* Preserved Semantic Status Colors (Success/Mint, Featured/Peach, Warning/Yellow, Error/Rose) */
   --cms-mint-bg: #DCFFF1;
   --cms-mint-fg: #216E4E;
   --cms-mint-border: #BAF3DB;
-  --cms-switch-active: #216E4E;
+  --cms-switch-active: var(--accent-focus, #387A7A);
 
   --cms-peach-bg: #FFF0E5;
   --cms-peach-fg: #A54800;
@@ -112,35 +115,38 @@
   --cms-text-secondary: #B6C2CF;
   --cms-text-subtle: #9FADBC;
 
-  /* Primary Interaction (Dark) */
-  --cms-primary: #579DFF;
-  --cms-primary-hover: #85B8FF;
-  --cms-primary-hovered: #85B8FF;
-  --cms-primary-pressed: #388BFF;
-  --cms-primary-fg: #092957;
-  --cms-primary-subtle: #1C2B41;
-  --cms-primary-subtle-hovered: #243854;
-  --cms-focus: #85B8FF;
-  --cms-focus-ring-soft: rgba(133, 184, 255, 0.28);
+  /* Primary Interaction (Dark — driven dynamically by Global Accent Color, default #63B7B7) */
+  --cms-primary: var(--accent-base, #63B7B7);
+  --cms-primary-hover: var(--accent-hover, #76C0C0);
+  --cms-primary-hovered: var(--accent-hover, #76C0C0);
+  --cms-primary-pressed: var(--accent-pressed, #57A1A1);
+  --cms-primary-fg: var(--accent-on-solid, #172B4D);
+  --cms-primary-border: var(--accent-solid-border, #63B7B7);
+  --cms-primary-text: var(--accent-text, #76C6C6);
+  --cms-primary-subtle: var(--accent-subtle, #2B3F42);
+  --cms-primary-subtle-hovered: var(--accent-subtle-hover, #314C50);
+  --cms-focus: var(--accent-focus, #63B7B7);
+  --cms-focus-ring-soft: var(--accent-glow, rgba(99, 183, 183, 0.3));
 
   /* Visit Space Pastel Action (Dark) */
-  --cms-visit-bg: #1C2B41;
-  --cms-visit-fg: #85B8FF;
-  --cms-visit-hover: #243854;
+  --cms-visit-bg: var(--accent-subtle, #2B3F42);
+  --cms-visit-fg: var(--accent-text, #76C6C6);
+  --cms-visit-hover: var(--accent-subtle-hover, #314C50);
 
-  /* Muted Dark Pastel Accents */
-  --cms-blue-bg: #1C2B41;
-  --cms-blue-fg: #85B8FF;
-  --cms-blue-border: #284063;
+  /* Accent-Driven Interactive Pastel Surface (Dark) */
+  --cms-blue-bg: var(--accent-subtle, #2B3F42);
+  --cms-blue-fg: var(--accent-text, #76C6C6);
+  --cms-blue-border: var(--accent-border, #3C6366);
 
   --cms-lavender-bg: #2B273F;
   --cms-lavender-fg: #B8ACF6;
   --cms-lavender-border: #423B63;
 
+  /* Preserved Semantic Status Colors (Dark) */
   --cms-mint-bg: #164B35;
   --cms-mint-fg: #7EE2B8;
   --cms-mint-border: #216E4E;
-  --cms-switch-active: #216E4E;
+  --cms-switch-active: var(--accent-focus, #63B7B7);
 
   --cms-peach-bg: #43290F;
   --cms-peach-fg: #FEC195;

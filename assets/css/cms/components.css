@@ -139,18 +139,18 @@
 
 .cms-btn-primary {
   background-color: var(--cms-primary);
-  border: 1px solid var(--cms-primary);
+  border: 1px solid var(--cms-primary-border);
   color: var(--cms-primary-fg);
 }
 
 .cms-btn-primary:hover:not(:disabled) {
   background-color: var(--cms-primary-hover);
-  border-color: var(--cms-primary-hover);
+  border-color: var(--cms-primary-border);
 }
 
 .cms-btn-primary:active:not(:disabled) {
   background-color: var(--cms-primary-pressed);
-  border-color: var(--cms-primary-pressed);
+  border-color: var(--cms-primary-border);
 }
 
 .cms-btn-secondary {
@@ -182,13 +182,14 @@
 .cms-btn-link {
   background-color: transparent;
   border: 1px solid transparent;
-  color: var(--cms-primary);
+  color: var(--cms-primary-text);
   padding: 4px 6px;
   min-height: 32px;
 }
 
 .cms-btn-link:hover:not(:disabled) {
-  color: var(--cms-primary-hover);
+  color: var(--cms-primary-text);
+  opacity: 0.85;
   text-decoration: underline;
 }
 
@@ -232,7 +233,7 @@
   min-height: 36px;
   padding: 7px 14px;
   border-radius: 6px;
-  border: 1px solid transparent;
+  border: 1px solid var(--cms-blue-border);
   background-color: var(--cms-visit-bg);
   color: var(--cms-visit-fg);
   font-size: 14px;
