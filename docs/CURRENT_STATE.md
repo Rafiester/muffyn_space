@@ -1,7 +1,7 @@
 # Current State Handoff (`CURRENT_STATE.md`)
 
-**Phase**: Phase 0.3 — AI Skills Integration, Context Optimization & Owner-Driven Workflow (**Complete**)
-**Next Stage**: Owner-directed design exploration & component-by-component development (Phase 1), plus remote Supabase migration/provisioning before public launch.
+**Phase**: Phase 0.4 — Supabase Keep Alive GitHub Actions Workflow (**Implemented Locally**)
+**Next Stage**: Owner-directed design exploration & component-by-component development (Phase 1), plus remote Supabase migration/provisioning and GitHub Actions secret configuration.
 
 ---
 
@@ -37,6 +37,7 @@
 1. **Resolved in Application Code (Phase 0.2)**: Removed production `admin`/`admin` demo bypass, removed fake `btoa` client JWT tokens, removed `UserManager` / `cms_users` client auto-promotion, isolated local dev mode (`import.meta.dev`), enforced `NUXT_PUBLIC_OWNER_USER_ID` check, and added URL/image validation.
 2. **Pending Remote Action — Apply SQL Migration & RLS**: Execute [docs/migrations/phase-0.2-single-owner.sql](migrations/phase-0.2-single-owner.sql) on the target Supabase project (currently prepared locally only, not applied or tested remotely).
 3. **Pending Remote Action — Provision Single Owner Account**: Create the single owner Auth user in Supabase Dashboard, disable public signups, assign `owner_user_id` on `profiles`, and configure `NUXT_PUBLIC_OWNER_USER_ID` in production environment variables.
+4. **Supabase Keep Alive (Phase 0.4)**: [.github/workflows/supabase-keep-alive.yml](.github/workflows/supabase-keep-alive.yml) is **implemented locally**; GitHub repository secrets (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`) are **pending owner configuration**, and remote workflow execution is **pending verification** after push to `main`.
 
 ## 5. High-Priority Functional & UI Bugs Found
 

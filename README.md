@@ -62,6 +62,36 @@ Production builds disable demo authentication completely and fail closed when Su
 
 A non-destructive compatibility & single-owner RLS migration is prepared at [docs/migrations/phase-0.2-single-owner.sql](docs/migrations/phase-0.2-single-owner.sql) (not yet executed against any remote database).
 
+## Supabase Keep Alive
+
+A lightweight scheduled GitHub Actions workflow at [.github/workflows/supabase-keep-alive.yml](.github/workflows/supabase-keep-alive.yml) helps maintain database activity on the Supabase Free Plan during local development and low-traffic periods.
+
+- **Endpoint & Query**: Performs a read-only REST query (`/rest/v1/profiles?select=id&limit=1`) using only the publishable key and discards the response body.
+- **Schedule (Twice Daily)**:
+  - Morning: `01:00 UTC` (`08:00 WIB` / `Asia/Jakarta`)
+  - Evening: `13:00 UTC` (`20:00 WIB` / `Asia/Jakarta`)
+- **Manual Execution**: Supported via `workflow_dispatch` in the GitHub **Actions** tab (`Muffyn Space Supabase Keep Alive` → `Run workflow`).
+- **Default Branch Requirement**: Scheduled `cron` runs only trigger after the workflow file is pushed to the repository's default branch (`main`).
+
+### Required GitHub Repository Secrets
+
+Configure these secrets in:
+
+`GitHub Repository → Settings → Secrets and variables → Actions → New repository secret`
+
+| Secret | Example |
+|---|---|
+| `SUPABASE_URL` | `https://your-project-ref.supabase.co` |
+| `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_example` |
+
+### Inspecting Results & Troubleshooting
+
+- **Inspect results**: Open `Actions → Muffyn Space Supabase Keep Alive` to view run status, HTTP `200` confirmation, and UTC completion timestamp.
+- **Missing secrets**: Fails immediately with `Required Supabase secrets are missing.` — verify both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` exist in repository Actions secrets.
+- **HTTP authorization errors (`401`/`403`)**: Verify `SUPABASE_PUBLISHABLE_KEY` is valid and `profiles` has an active public `SELECT` RLS policy (see `docs/migrations/phase-0.2-single-owner.sql`).
+- **Missing table (`404`)**: Ensure `public.profiles` exists in the target Supabase project.
+- **Limitations**: GitHub Actions `schedule` triggers can be delayed during high load, consume minimal Ubuntu runner minutes (~a few seconds per run), and do **not** guarantee that Supabase will never pause a Free Plan project.
+
 ## Current Limitations & Known Issues
 
 - **Remote Supabase Execution Pending**: The prepared single-owner SQL migration and RLS policies have not yet been applied or verified against a remote Supabase project; owner provisioning is required before public deployment.
