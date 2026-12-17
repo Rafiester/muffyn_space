@@ -1,209 +1,550 @@
 <script setup lang="ts">
-import { isSafeImageSrc, validateImageFile } from '../../../lib/validation';
-import type { LinkItem } from '../../../types/cms';
+import { computed, nextTick, shallowRef, useId, useTemplateRef } from 'vue';
+import {
+  getAllMasterLogos,
+  NO_LINK_ICON,
+  resolveMasterLogo,
+} from '../../../lib/logoRegistry';
+import { validateLinkFields } from '../../../lib/validation';
+import type { LinkItem, MasterLogo } from '../../../types/cms';
+import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
+import type { CmsSelectOption } from '../ui/CmsSelect.vue';
 
-const props = defineProps<{
+const {
+  link,
+  idx,
+  total,
+  customLogos = [],
+  expanded = false,
+  isReorderMode = false,
+  isHighlighted = false,
+  forceValidation = false,
+} = defineProps<{
   link: LinkItem;
   idx: number;
-  isDragActive?: boolean;
+  total: number;
+  customLogos?: readonly MasterLogo[];
+  expanded?: boolean;
+  isReorderMode?: boolean;
+  isHighlighted?: boolean;
+  forceValidation?: boolean;
 }>();
 
 const emit = defineEmits<{
+  (e: 'toggleExpand', id: string): void;
   (e: 'linkChange', index: number, key: keyof LinkItem, value: LinkItem[keyof LinkItem]): void;
+  (e: 'moveLink', index: number, direction: -1 | 1): void;
   (e: 'deleteLink', index: number): void;
+  (e: 'manageLogos'): void;
+  (e: 'notify', message: string, type: 'success' | 'error' | 'warning' | 'info'): void;
 }>();
 
-const isCustomIcon = computed(() => isSafeImageSrc(props.link.icon));
+const uid = useId();
+const panelId = `link-editor-panel-${uid}`;
+const cardRef = useTemplateRef<HTMLElement>('card');
+const titleInputRef = useTemplateRef<HTMLInputElement>('titleInput');
+const urlInputRef = useTemplateRef<HTMLInputElement>('urlInput');
 
-const onFileInput = async (e: Event) => {
-  const target = e.target as HTMLInputElement;
-  const file = target.files?.[0];
-  if (!file) return;
+const titleTouched = shallowRef(false);
+const urlTouched = shallowRef(false);
 
-  const check = await validateImageFile(file, { maxBytes: 100 * 1024 });
-  if (!check.valid) {
-    alert(check.reason || 'Invalid icon file.');
-    target.value = '';
-    return;
+const logoOptions = computed<CmsSelectOption[]>(() => [
+  { value: NO_LINK_ICON, label: 'No icon' },
+  ...getAllMasterLogos(customLogos).map((logo) => ({
+    value: logo.id,
+    label: logo.name,
+    group: logo.source === 'builtin' ? 'Built-in' : 'Custom',
+  })),
+]);
+
+const isNoIcon = computed(() => !link.icon || link.icon === NO_LINK_ICON);
+const resolvedLogo = computed(() =>
+  isNoIcon.value ? null : resolveMasterLogo(link.icon, customLogos)
+);
+const selectorLogoValue = computed(() => {
+  if (isNoIcon.value) return NO_LINK_ICON;
+  return resolvedLogo.value?.id || '';
+});
+
+const isPublished = computed(() => link.is_active !== false);
+const displayTitle = computed(() => link.title.trim() || 'Untitled link');
+const displayUrl = computed(() => link.url.trim() || 'No destination URL');
+
+const validation = computed(() => validateLinkFields(link));
+
+const visibleTitleError = computed(() =>
+  forceValidation || titleTouched.value ? validation.value.titleError : null
+);
+
+const visibleUrlError = computed(() => {
+  if (forceValidation || urlTouched.value) {
+    return validation.value.urlError;
   }
+  // Show protocol syntax errors immediately when user has typed a non-empty URL
+  return link.url.trim() ? validation.value.urlError : null;
+});
 
-  const reader = new FileReader();
-  reader.onload = () => {
-    if (typeof reader.result === 'string') {
-      emit('linkChange', props.idx, 'icon', reader.result);
-    }
-  };
-  reader.readAsDataURL(file);
-  target.value = '';
+const hasVisibleError = computed(() =>
+  Boolean(visibleTitleError.value || visibleUrlError.value)
+);
+
+const scrollAndFocus = async (field: 'title' | 'url' = 'title') => {
+  await nextTick();
+  const reducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  cardRef.value?.scrollIntoView({
+    behavior: reducedMotion ? 'auto' : 'smooth',
+    block: 'center',
+  });
+
+  requestAnimationFrame(() => {
+    const targetInput = field === 'url' ? urlInputRef.value : titleInputRef.value;
+    targetInput?.focus({ preventScroll: true });
+  });
+};
+
+defineExpose({
+  scrollAndFocus,
+});
+
+const onLogoSelectChange = (value: string) => {
+  emit('linkChange', idx, 'icon', value || NO_LINK_ICON);
+};
+
+const handleSummaryClick = () => {
+  if (isReorderMode) return;
+  emit('toggleExpand', link.id);
 };
 </script>
 
 <template>
-  <div 
+  <article
+    ref="card"
     :class="[
-      'p-4 border rounded-xl transition-all space-y-4 relative',
-      isDragActive 
-        ? 'bg-white/[0.03] border-[#af413c]/30 cursor-grab active:cursor-grabbing hover:border-[#af413c]/50'
-        : 'bg-white/[0.01] border-white/[0.03] hover:border-white/[0.06]'
+      'cms-surface-card rounded-[10px] scroll-mt-4 scroll-mb-6 transition-[border-color,background-color,box-shadow] duration-200',
+      isHighlighted
+        ? 'border-[var(--cms-primary)] ring-2 ring-[var(--cms-focus-ring-soft)]'
+        : expanded
+          ? 'border-[var(--cms-border-default)]'
+          : '',
+      isReorderMode ? 'cursor-grab active:cursor-grabbing' : ''
     ]"
   >
-    <!-- Header bar of link panel -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-white/[0.04] gap-4">
-      <div class="flex items-center gap-2 flex-1 w-full">
-        <!-- Drag handle graphic indicator only when reordering is toggled -->
-        <svg v-if="isDragActive" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-3.5 h-3.5 text-[#e8736e]">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 9h16.5m-16.5 6.75h16.5" />
-        </svg>
-        <span class="text-[10px] font-bold text-white/20">#{{ idx + 1 }}</span>
-        <input
-          type="text"
-          :value="link.title"
-          @input="(e) => emit('linkChange', idx, 'title', (e.target as HTMLInputElement).value)"
-          class="bg-transparent border-b border-transparent hover:border-white/20 focus:border-[#af413c]/50 text-sm font-bold !text-white outline-none pb-0.5 flex-1 w-full"
-          placeholder="Link Title"
-          :disabled="isDragActive"
-        />
-      </div>
-      
-      <!-- Active state, Featured toggle, and Delete buttons -->
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 w-full sm:w-auto">
-        <!-- Featured toggle switch -->
-        <button
-          type="button"
-          @click="emit('linkChange', idx, 'featured', !link.featured)"
-          :class="[
-            'px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider rounded-md border transition-all flex items-center justify-center gap-1.5 w-full sm:w-auto',
-            link.featured
-              ? 'bg-amber-500/10 border-amber-500/20 text-amber-400'
-              : 'bg-white/[0.04] border-white/[0.06] text-white/30 hover:text-white/40'
-          ]"
-          :disabled="isDragActive"
+    <!-- Compact Summary Row -->
+    <div class="min-h-[76px] px-4 sm:px-5 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4">
+      <!-- Left + Center Clickable Summary Button -->
+      <button
+        type="button"
+        :disabled="isReorderMode"
+        :aria-expanded="!isReorderMode && expanded"
+        :aria-controls="panelId"
+        class="flex-1 min-w-0 flex items-center gap-3.5 text-left rounded-[6px] -m-1.5 p-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cms-focus)] disabled:cursor-grab"
+        @click="handleSummaryClick"
+      >
+        <!-- Reorder Drag Handle -->
+        <span
+          v-if="isReorderMode"
+          class="text-[var(--cms-text-subtle)] shrink-0 flex items-center"
+          aria-hidden="true"
         >
-          <div 
-            :class="[
-              'w-6 h-3.5 rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 flex items-center',
-              link.featured ? 'bg-amber-500' : 'bg-white/10'
-            ]"
-          >
-            <div 
-              :class="[
-                'w-2.5 h-2.5 rounded-full bg-white transition-transform duration-200 ease-in-out transform',
-                link.featured ? 'translate-x-2.5' : 'translate-x-0'
-              ]"
-            />
-          </div>
-          <span>Featured</span>
-        </button>
-
-        <!-- Active toggle -->
-        <button
-          @click="emit('linkChange', idx, 'is_active', !(link.is_active ?? true))"
-          :class="[
-            'px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider rounded-md border transition-all flex items-center justify-center gap-1 w-full sm:w-auto',
-            (link.is_active ?? true)
-              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
-              : 'bg-white/[0.04] border-white/[0.06] text-white/30'
-          ]"
-          :disabled="isDragActive"
-        >
-          <template v-if="link.is_active ?? true">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span>Published</span>
-          </template>
-          <template v-else>
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-2.5 h-2.5">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
-            </svg>
-            <span>Unpublished</span>
-          </template>
-        </button>
-
-        <!-- Delete link -->
-        <button
-          @click="emit('deleteLink', idx)"
-          class="px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider rounded-md border bg-rose-500/10 border-rose-500/20 hover:bg-rose-500/20 text-rose-400 transition-all flex items-center justify-center gap-1 w-full sm:w-auto"
-          title="Delete Link"
-          :disabled="isDragActive"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-2.5 h-2.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.34 9m-4.72 0-.34-9m9.96-3.243a3.003 3.003 0 0 0-3-2.731H12h-1.682a3.003 3.003 0 0 0-3 2.731M19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H8.25A2.25 2.25 0 0 1 6 18.75V14m12-6.875h-12" />
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 9h16.5m-16.5 6.75h16.5" />
           </svg>
-          <span>Delete</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Inputs panel -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <div>
-        <label class="block text-xs font-bold uppercase tracking-wide text-white/20 mb-1">Description</label>
-        <input
-          type="text"
-          :value="link.description"
-          @input="(e) => emit('linkChange', idx, 'description', (e.target as HTMLInputElement).value)"
-          class="w-full px-3 py-2 bg-white/[0.02] border border-white/[0.06] focus:border-[#af413c]/50 rounded-xl outline-none text-white/80 text-sm transition-all"
-          placeholder="Subtitle text"
-          :disabled="isDragActive"
-        />
-      </div>
-
-      <div>
-        <label class="block text-xs font-bold uppercase tracking-wide text-white/20 mb-1">Destination URL</label>
-        <input
-          type="text"
-          :value="link.url"
-          @input="(e) => emit('linkChange', idx, 'url', (e.target as HTMLInputElement).value)"
-          class="w-full px-3 py-2 bg-white/[0.02] border border-white/[0.06] focus:border-[#af413c]/50 rounded-xl outline-none text-white/80 text-sm transition-all"
-          placeholder="https://..."
-          :disabled="isDragActive"
-        />
-      </div>
-
-      <div class="md:col-span-2">
-        <label class="block text-xs font-bold uppercase tracking-wide text-white/20 mb-1">Link Icon</label>
-        <div class="flex flex-col sm:flex-row items-center gap-3">
-          <!-- Inline Preview box -->
-          <div class="w-10 h-10 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center overflow-hidden shrink-0">
-            <img v-if="isCustomIcon" :src="link.icon" alt="" class="w-6 h-6 object-contain rounded" />
-            <div v-else class="text-white/40">
-              <svg v-if="link.icon === 'youtube'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 text-rose-500">
-                <path d="M23.498 6.163a3.003 3.003 0 0 0-2.11-2.11C19.518 3.545 12 3.545 12 3.545s-7.518 0-9.388.508a3.003 3.003 0 0 0-2.11 2.11C0 8.033 0 12 0 12s0 3.967.502 5.837a3.003 3.003 0 0 0 2.11 2.11c1.87.508 9.388.508 9.388.508s7.518 0 9.388-.508a3.003 3.003 0 0 0 2.11-2.11C24 15.967 24 12 24 12s0-3.967-.502-5.837z" />
-                <polygon points="9.545 8.568 15.818 12 9.545 15.432" fill="white" />
-              </svg>
-              <svg v-else-if="link.icon === 'github'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5">
-                <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.579.688.481C19.137 20.162 22 16.418 22 12c0-5.523-4.477-10-10-10z" />
-              </svg>
-              <svg v-else-if="link.icon === 'figma'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 text-orange-500">
-                <path d="M12 2h3.5a3.5 3.5 0 0 1 0 7H12zm-3.5 7A3.5 3.5 0 1 1 5 5.5 3.5 3.5 0 0 1 8.5 2H12v7zm0 0a3.5 3.5 0 1 1-3.5 3.5V9zm7 3.5a3.5 3.5 0 1 1-3.5 3.5V12.5zM8.5 15H12v3.5A3.5 3.5 0 1 1 8.5 15z" />
-              </svg>
-              <svg v-else xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5">
-                <circle cx="12" cy="12" r="10" />
-                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-                <path d="M2 12h20" />
-              </svg>
-            </div>
-          </div>
-
-          <!-- File upload trigger -->
-          <label :class="['w-full sm:flex-1 px-4 py-2.5 bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] hover:border-white/10 text-white/80 hover:text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 h-10', isDragActive ? 'opacity-50 pointer-events-none' : '']">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v6m3-3H9m12 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />
-            </svg>
-            <span>Upload Custom Icon</span>
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              class="hidden"
-              :disabled="isDragActive"
-              @change="onFileInput"
-            />
-          </label>
-        </div>
-        <!-- File description text -->
-        <span class="text-[10px] text-white/20 mt-1.5 block">
-          Max size: 100KB. Recommended dimensions: 64x64 pixels (PNG/JPG/WebP).
         </span>
+
+        <!-- Link Icon Thumbnail (40px) -->
+        <span
+          :class="[
+            'w-10 h-10 rounded-[8px] bg-[var(--cms-surface-subtle)] border border-[var(--cms-border-subtle)] flex items-center justify-center shrink-0 overflow-hidden transition-opacity text-[var(--cms-text-secondary)]',
+            !isPublished ? 'opacity-60' : ''
+          ]"
+          aria-hidden="true"
+        >
+          <svg
+            v-if="isNoIcon"
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke-width="1.8"
+            stroke="currentColor"
+            class="w-[18px] h-[18px] text-[var(--cms-text-subtle)] opacity-60"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" />
+          </svg>
+          <UiSocialLogoIcon
+            v-else
+            :icon="link.icon"
+            :custom-logos="customLogos"
+            size-class="w-5 h-5"
+            :stroke-width="1.8"
+          />
+        </span>
+
+        <!-- Title & URL Summary -->
+        <span :class="['flex-1 min-w-0 block', !isPublished ? 'opacity-70' : '']">
+          <span class="flex items-center gap-2 min-w-0">
+            <span
+              :class="[
+                'text-[14px] sm:text-[15px] leading-[22px] font-medium truncate',
+                link.title.trim() ? 'text-[var(--cms-text-primary)]' : 'text-[var(--cms-text-subtle)]'
+              ]"
+            >
+              {{ displayTitle }}
+            </span>
+            <AdminUiCmsBadge v-if="hasVisibleError" tone="rose" class="shrink-0">
+              Incomplete
+            </AdminUiCmsBadge>
+          </span>
+          <span class="block text-[13px] leading-[20px] font-light text-[var(--cms-text-secondary)] truncate">
+            {{ displayUrl }}
+          </span>
+        </span>
+      </button>
+
+      <!-- Right Controls (Reorder Mode vs Normal Mode) -->
+      <div
+        v-if="isReorderMode"
+        class="flex items-center gap-1.5 shrink-0 max-sm:w-full max-sm:justify-end max-sm:pt-2 max-sm:border-t max-sm:border-[var(--cms-border-subtle)]"
+      >
+        <AdminUiCmsTooltip text="Move up" :disabled="idx === 0">
+          <template #default="{ tooltipId }">
+            <button
+              type="button"
+              :disabled="idx === 0"
+              class="cms-btn cms-btn-secondary cms-btn-icon"
+              aria-label="Move link up"
+              :aria-describedby="tooltipId"
+              @click="emit('moveLink', idx, -1)"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" />
+              </svg>
+            </button>
+          </template>
+        </AdminUiCmsTooltip>
+
+        <AdminUiCmsTooltip text="Move down" :disabled="idx === total - 1">
+          <template #default="{ tooltipId }">
+            <button
+              type="button"
+              :disabled="idx === total - 1"
+              class="cms-btn cms-btn-secondary cms-btn-icon"
+              aria-label="Move link down"
+              :aria-describedby="tooltipId"
+              @click="emit('moveLink', idx, 1)"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+              </svg>
+            </button>
+          </template>
+        </AdminUiCmsTooltip>
+      </div>
+
+      <div
+        v-else
+        class="flex items-center gap-3 shrink-0 max-sm:w-full max-sm:justify-between max-sm:pt-2.5 max-sm:border-t max-sm:border-[var(--cms-border-subtle)]"
+      >
+        <div class="flex items-center gap-3">
+          <!-- Featured Star Button -->
+          <AdminUiCmsTooltip :text="link.featured ? 'Remove from featured' : 'Mark as featured'">
+            <template #default="{ tooltipId }">
+              <button
+                type="button"
+                :aria-pressed="link.featured"
+                :aria-label="link.featured ? 'Remove from featured' : 'Mark as featured'"
+                :aria-describedby="tooltipId"
+                :class="[
+                  'w-9 h-9 rounded-[6px] inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cms-focus)]',
+                  link.featured
+                    ? 'bg-[var(--cms-peach-bg)] text-[var(--cms-peach-fg)] hover:brightness-95'
+                    : 'bg-transparent text-[var(--cms-text-subtle)] hover:bg-[var(--cms-surface-hovered)] hover:text-[var(--cms-text-primary)]'
+                ]"
+                @click="emit('linkChange', idx, 'featured', !link.featured)"
+              >
+                <svg
+                  v-if="link.featured"
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  class="w-[18px] h-[18px]"
+                  aria-hidden="true"
+                >
+                  <path fill-rule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z" clip-rule="evenodd" />
+                </svg>
+                <svg
+                  v-else
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke-width="1.8"
+                  stroke="currentColor"
+                  class="w-[18px] h-[18px]"
+                  aria-hidden="true"
+                >
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" />
+                </svg>
+              </button>
+            </template>
+          </AdminUiCmsTooltip>
+
+          <!-- Single Active Toggle Switch -->
+          <AdminUiCmsTooltip :text="isPublished ? 'Active on public page' : 'Inactive (hidden)'">
+            <template #default="{ tooltipId }">
+              <button
+                type="button"
+                role="switch"
+                :aria-checked="isPublished"
+                :aria-label="`${displayTitle} active status`"
+                :aria-describedby="tooltipId"
+                class="inline-flex items-center gap-2 h-9 px-1.5 rounded-[6px] hover:bg-[var(--cms-surface-hovered)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cms-focus)] transition-colors"
+                @click="emit('linkChange', idx, 'is_active', !isPublished)"
+              >
+                <span
+                  :class="[
+                    'w-8 h-[18px] rounded-full p-0.5 transition-colors flex items-center shrink-0',
+                    isPublished ? 'bg-[var(--cms-switch-active)]' : 'bg-[var(--cms-border-default)]'
+                  ]"
+                  aria-hidden="true"
+                >
+                  <span
+                    :class="[
+                      'w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform',
+                      isPublished ? 'translate-x-3.5' : 'translate-x-0'
+                    ]"
+                  />
+                </span>
+                <span class="hidden md:inline text-[13px] leading-[18px] font-normal text-[var(--cms-text-secondary)]">
+                  {{ isPublished ? 'Active' : 'Hidden' }}
+                </span>
+              </button>
+            </template>
+          </AdminUiCmsTooltip>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <!-- Three-Dot More Actions Menu -->
+          <AdminUiCmsDropdownMenu align="right" :min-width="180" :menu-label="`Actions for ${displayTitle}`">
+            <template #trigger="{ open, toggle, menuId }">
+              <button
+                type="button"
+                class="cms-btn cms-btn-subtle cms-btn-icon"
+                aria-label="More link actions"
+                aria-haspopup="menu"
+                :aria-expanded="open"
+                :aria-controls="menuId"
+                @click="toggle"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-[18px] h-[18px]" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z" />
+                </svg>
+              </button>
+            </template>
+
+            <AdminUiCmsDropdownItem
+              :label="expanded ? 'Collapse editor' : 'Edit link'"
+              @select="emit('toggleExpand', link.id)"
+            >
+              <template #icon>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125" />
+                </svg>
+              </template>
+            </AdminUiCmsDropdownItem>
+
+            <AdminUiCmsDropdownItem
+              label="Move up"
+              :disabled="idx === 0"
+              @select="emit('moveLink', idx, -1)"
+            >
+              <template #icon>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" />
+                </svg>
+              </template>
+            </AdminUiCmsDropdownItem>
+
+            <AdminUiCmsDropdownItem
+              label="Move down"
+              :disabled="idx === total - 1"
+              @select="emit('moveLink', idx, 1)"
+            >
+              <template #icon>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                </svg>
+              </template>
+            </AdminUiCmsDropdownItem>
+
+            <div class="my-1 border-t border-[var(--cms-border-subtle)]" role="separator" />
+
+            <AdminUiCmsDropdownItem
+              label="Delete link"
+              destructive
+              @select="emit('deleteLink', idx)"
+            >
+              <template #icon>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.34 9m-4.72 0-.34-9m9.96-3.243a3.003 3.003 0 0 0-3-2.731H12h-1.682a3.003 3.003 0 0 0-3 2.731M19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H8.25A2.25 2.25 0 0 1 6 18.75V14m12-6.875h-12" />
+                </svg>
+              </template>
+            </AdminUiCmsDropdownItem>
+          </AdminUiCmsDropdownMenu>
+
+          <!-- Expand / Collapse Chevron Button -->
+          <button
+            type="button"
+            class="cms-btn cms-btn-subtle cms-btn-icon"
+            :aria-expanded="expanded"
+            :aria-controls="panelId"
+            :aria-label="expanded ? 'Collapse link editor' : 'Expand link editor'"
+            @click="emit('toggleExpand', link.id)"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke-width="2"
+              stroke="currentColor"
+              :class="[
+                'w-[18px] h-[18px] transition-transform duration-150',
+                expanded ? 'rotate-180 text-[var(--cms-primary)]' : 'text-[var(--cms-text-subtle)]'
+              ]"
+              aria-hidden="true"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
-  </div>
+
+    <!-- Expanded Inline Editor -->
+    <div
+      v-if="expanded && !isReorderMode"
+      :id="panelId"
+      class="px-4 sm:px-5 py-5 border-t border-[var(--cms-border-subtle)] bg-[var(--cms-surface)] rounded-b-[10px]"
+    >
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+        <!-- Link Title -->
+        <div class="md:col-span-6">
+          <label :for="`link-title-${link.id}`" class="cms-label">
+            Link title <span class="text-[var(--cms-rose-fg)]" aria-hidden="true">*</span>
+          </label>
+          <input
+            :id="`link-title-${link.id}`"
+            ref="titleInput"
+            :name="`link_title_${link.id}`"
+            type="text"
+            autocomplete="off"
+            required
+            :value="link.title"
+            :class="['cms-input', visibleTitleError ? 'cms-input-error' : '']"
+            placeholder="Enter a title"
+            @blur="titleTouched = true"
+            @input="(e) => emit('linkChange', idx, 'title', (e.target as HTMLInputElement).value)"
+          />
+          <p v-if="visibleTitleError" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)] mt-1">
+            {{ visibleTitleError }}
+          </p>
+        </div>
+
+        <!-- Destination URL -->
+        <div class="md:col-span-6">
+          <label :for="`link-url-${link.id}`" class="cms-label">
+            Destination URL <span class="text-[var(--cms-rose-fg)]" aria-hidden="true">*</span>
+          </label>
+          <input
+            :id="`link-url-${link.id}`"
+            ref="urlInput"
+            :name="`link_url_${link.id}`"
+            type="url"
+            spellcheck="false"
+            autocomplete="off"
+            required
+            :value="link.url"
+            :class="['cms-input', visibleUrlError ? 'cms-input-error' : '']"
+            placeholder="https://example.com"
+            @blur="urlTouched = true"
+            @input="(e) => emit('linkChange', idx, 'url', (e.target as HTMLInputElement).value)"
+          />
+          <p v-if="visibleUrlError" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)] mt-1">
+            {{ visibleUrlError }}
+          </p>
+        </div>
+
+        <!-- Description -->
+        <div class="md:col-span-6">
+          <label :for="`link-desc-${link.id}`" class="cms-label">Description</label>
+          <input
+            :id="`link-desc-${link.id}`"
+            :name="`link_desc_${link.id}`"
+            type="text"
+            autocomplete="off"
+            :value="link.description"
+            class="cms-input"
+            placeholder="Add a short description"
+            @input="(e) => emit('linkChange', idx, 'description', (e.target as HTMLInputElement).value)"
+          />
+        </div>
+
+        <!-- Unified Master Logo Selector -->
+        <div class="md:col-span-6">
+          <label :for="`link-icon-preset-${link.id}`" class="cms-label">Link logo</label>
+          <AdminUiCmsSelect
+            :id="`link-icon-preset-${link.id}`"
+            :model-value="selectorLogoValue"
+            :options="logoOptions"
+            placeholder="Select logo"
+            :aria-label="`Link logo for ${displayTitle}`"
+            @change="onLogoSelectChange"
+          >
+            <template v-if="!isNoIcon && selectorLogoValue" #trigger-icon>
+              <UiSocialLogoIcon
+                :icon="selectorLogoValue"
+                :custom-logos="customLogos"
+                size-class="w-5 h-5"
+                :stroke-width="1.8"
+              />
+            </template>
+
+            <template #option-icon="{ option }">
+              <svg
+                v-if="option.value === NO_LINK_ICON"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke-width="1.8"
+                stroke="currentColor"
+                class="w-5 h-5 text-[var(--cms-text-subtle)] shrink-0"
+                aria-hidden="true"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" />
+              </svg>
+              <UiSocialLogoIcon
+                v-else
+                :icon="option.value"
+                :custom-logos="customLogos"
+                size-class="w-5 h-5"
+                :stroke-width="1.8"
+              />
+            </template>
+          </AdminUiCmsSelect>
+
+          <p class="cms-helper-text mt-1.5">
+            Manage available logos in
+            <button
+              type="button"
+              class="cms-btn-link !p-0 !min-h-0 !text-[13px] inline font-medium"
+              @click="emit('manageLogos')"
+            >
+              Master Logo
+            </button>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </article>
 </template>

@@ -1,0 +1,324 @@
+/* Muffyn Space CMS — Standardized Surfaces, Forms, Dropdowns & Buttons */
+.cms-surface-card {
+  background-color: var(--cms-surface);
+  border: 1px solid var(--cms-border-subtle);
+  border-radius: var(--cms-radius-card);
+  box-shadow: var(--cms-shadow-card);
+}
+
+.cms-subtle-panel {
+  background-color: var(--cms-surface-subtle);
+  border: 1px solid var(--cms-border-subtle);
+  border-radius: var(--cms-radius-nav);
+}
+
+.cms-dropdown-surface {
+  background-color: var(--cms-surface-elevated);
+  border: 1px solid var(--cms-border-subtle);
+  border-radius: var(--cms-radius-dropdown);
+  padding: 4px;
+  box-shadow: var(--cms-shadow-dropdown);
+}
+
+.cms-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--cms-text-primary);
+  margin-bottom: 6px;
+}
+
+.cms-helper-text {
+  font-size: 13px;
+  font-weight: 300;
+  line-height: 20px;
+  color: var(--cms-text-secondary);
+}
+
+/* Text Fields & Textareas: full-width by default; 40px desktop, 44px mobile; 16px on mobile prevents iOS zoom */
+.cms-input {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 12px;
+  background-color: var(--cms-surface);
+  border: 1px solid var(--cms-border-default);
+  border-radius: var(--cms-radius-control);
+  color: var(--cms-text-primary);
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 22px;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+@media (max-width: 639px) {
+  .cms-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+.cms-input::placeholder {
+  color: var(--cms-text-subtle);
+  font-weight: 300;
+}
+
+.cms-input:hover:not(:disabled) {
+  background-color: var(--cms-surface-subtle);
+}
+
+.cms-input:focus-visible {
+  outline: none;
+  border-color: var(--cms-focus);
+  box-shadow: 0 0 0 2px var(--cms-focus-ring-soft);
+}
+
+.cms-input:disabled {
+  background-color: var(--cms-surface-subtle);
+  color: var(--cms-text-subtle);
+  cursor: not-allowed;
+}
+
+.cms-input-error {
+  border-color: var(--cms-danger);
+}
+
+.cms-input-error:focus-visible {
+  border-color: var(--cms-danger);
+  box-shadow: 0 0 0 2px rgba(201, 55, 44, 0.25);
+}
+
+/* Buttons: 36px default / 32px compact / 44px mobile touch targets */
+.cms-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: var(--cms-radius-control);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+@media (max-width: 639px) {
+  .cms-btn:not(.cms-btn-sm):not(.cms-btn-icon) {
+    min-height: 44px;
+  }
+}
+
+.cms-btn-sm {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.cms-btn-icon {
+  min-height: 36px;
+  min-width: 36px;
+  padding: 6px;
+}
+
+.cms-btn:focus-visible {
+  outline: 2px solid var(--cms-focus);
+  outline-offset: 2px;
+}
+
+.cms-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cms-btn-primary {
+  background-color: var(--cms-primary);
+  border: 1px solid var(--cms-primary);
+  color: var(--cms-primary-fg);
+}
+
+.cms-btn-primary:hover:not(:disabled) {
+  background-color: var(--cms-primary-hover);
+  border-color: var(--cms-primary-hover);
+}
+
+.cms-btn-primary:active:not(:disabled) {
+  background-color: var(--cms-primary-pressed);
+  border-color: var(--cms-primary-pressed);
+}
+
+.cms-btn-secondary {
+  background-color: var(--cms-surface);
+  border: 1px solid var(--cms-border-subtle);
+  color: var(--cms-text-primary);
+}
+
+.cms-btn-secondary:hover:not(:disabled) {
+  background-color: var(--cms-surface-hovered);
+  border-color: var(--cms-border-default);
+}
+
+.cms-btn-secondary:active:not(:disabled) {
+  background-color: var(--cms-surface-pressed);
+}
+
+.cms-btn-subtle {
+  background-color: transparent;
+  border: 1px solid transparent;
+  color: var(--cms-text-secondary);
+}
+
+.cms-btn-subtle:hover:not(:disabled) {
+  background-color: var(--cms-surface-hovered);
+  color: var(--cms-text-primary);
+}
+
+.cms-btn-link {
+  background-color: transparent;
+  border: 1px solid transparent;
+  color: var(--cms-primary);
+  padding: 4px 6px;
+  min-height: 32px;
+}
+
+.cms-btn-link:hover:not(:disabled) {
+  color: var(--cms-primary-hover);
+  text-decoration: underline;
+}
+
+.cms-btn-danger {
+  background-color: var(--cms-danger);
+  border: 1px solid var(--cms-danger);
+  color: var(--cms-danger-fg);
+}
+
+.cms-btn-danger:hover:not(:disabled) {
+  background-color: var(--cms-danger-hovered);
+  border-color: var(--cms-danger-hovered);
+}
+
+.cms-btn-danger-subtle {
+  background-color: var(--cms-rose-bg);
+  border: 1px solid var(--cms-rose-border);
+  color: var(--cms-rose-fg);
+}
+
+.cms-btn-danger-subtle:hover:not(:disabled) {
+  background-color: var(--cms-rose-hover);
+}
+
+.cms-btn-pastel-blue {
+  background-color: var(--cms-blue-bg);
+  border: 1px solid var(--cms-blue-border);
+  color: var(--cms-blue-fg);
+}
+
+.cms-btn-pastel-blue:hover:not(:disabled) {
+  background-color: var(--cms-primary-subtle-hovered);
+}
+
+/* Visit Space Pastel Header Button */
+.cms-visit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background-color: var(--cms-visit-bg);
+  color: var(--cms-visit-fg);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.cms-visit-btn:hover {
+  background-color: var(--cms-visit-hover);
+}
+
+.cms-visit-btn:focus-visible {
+  outline: 2px solid var(--cms-focus);
+  outline-offset: 2px;
+}
+
+/* Global CMS Application Shell: Locked Viewport Grid + Dedicated Scroll & Persistent Save Bar */
+.cms-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .cms-shell {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+
+.cms-workspace {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.cms-main-content {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Standardized Horizontal Workspace Padding across Header, Main, Skeleton & Save Bar */
+.cms-page-px {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+@media (min-width: 375px) {
+  .cms-page-px {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+@media (min-width: 768px) {
+  .cms-page-px {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .cms-page-px {
+    padding-left: 28px;
+    padding-right: 28px;
+  }
+}
+
+.cms-save-bar {
+  min-height: 68px;
+  padding-top: 12px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  background-color: var(--cms-surface);
+  border-top: 1px solid var(--cms-border-subtle);
+}
+
+/* Ensure Tailwind responsive hidden utilities win cleanly inside CMS */
+@media (min-width: 1024px) {
+  .cms-mobile-only {
+    display: none !important;
+  }
+}

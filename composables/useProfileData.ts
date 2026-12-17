@@ -3,13 +3,23 @@ import {
   normalizeLinks,
   normalizeProfile,
   readLocalStorageJson,
+  stripEmptySocialSlots,
   typedMockData,
   writeLocalStorageJson,
 } from '../lib/dataNormalizer';
+import {
+  getSocialCardEntries,
+  migrateLinkInlineImages,
+  migrateSocialInlineImages,
+  normalizeCustomLogos,
+  resolveMasterLogo,
+} from '../lib/logoRegistry';
+import { normalizePublicFont } from '../lib/publicFonts';
 import { getSupabaseClient } from '../lib/supabase';
-import { validateExternalUrl } from '../lib/validation';
-import type { LinkItem, ProfileData, SocialCard } from '../types/cms';
+import { validateExternalUrl, validateLinkFields } from '../lib/validation';
+import type { LinkItem, MasterLogo, ProfileData } from '../types/cms';
 import { useAppMode } from './useAppMode';
+import { useMasterLogos } from './useMasterLogos';
 
 interface DbLinkRow {
   id: string;
@@ -25,6 +35,7 @@ interface DbLinkRow {
 export interface LoadDataResult {
   profile: ProfileData;
   links: LinkItem[];
+  customLogos: MasterLogo[];
   profileId: string | null;
   source: 'local' | 'supabase' | 'unavailable';
   error?: string;
@@ -33,37 +44,64 @@ export interface LoadDataResult {
 export interface SaveDataResult {
   ok: boolean;
   links?: LinkItem[];
+  customLogos?: MasterLogo[];
   error?: string;
 }
 
 export function useProfileData() {
   const mode = useAppMode();
+  const { loadLocalCustomLogos, saveLocalCustomLogos } = useMasterLogos();
   const supabase = getSupabaseClient(
     mode.supabaseUrl,
     mode.supabasePublishableKey,
     mode.isSupabaseActive,
   );
 
+  const normalizeLoadedBundle = (
+    rawProfile: Record<string, unknown> | null,
+    rawLinks: LinkItem[],
+    baseCustomLogos: MasterLogo[],
+  ): { profile: ProfileData; links: LinkItem[]; customLogos: MasterLogo[] } => {
+    const profile = normalizeProfile(rawProfile);
+    const cleanedSocials = stripEmptySocialSlots(profile.socials);
+    const migratedSocials = migrateSocialInlineImages(cleanedSocials, baseCustomLogos);
+    const migratedLinks = migrateLinkInlineImages(rawLinks, migratedSocials.customLogos);
+    // Keep custom_logos out of profile.socials state to avoid duplicating payloads in cms-profile
+    const { custom_logos: _discarded, ...restSocials } = migratedSocials.socials;
+    return {
+      profile: {
+        ...profile,
+        socials: restSocials,
+      },
+      links: migratedLinks.links,
+      customLogos: migratedLinks.customLogos,
+    };
+  };
+
   const loadLocal = (options: { activeOnly: boolean }): LoadDataResult => {
     const storedProfile = readLocalStorageJson<Record<string, unknown>>('cms-profile');
     const storedLinks = readLocalStorageJson<unknown>('cms-links');
-
-    const profile = storedProfile.exists && storedProfile.data
-      ? normalizeProfile(storedProfile.data)
-      : normalizeProfile(null);
+    const localLogos = loadLocalCustomLogos();
 
     // Preserve intentionally empty arrays in cms-links; only seed from mockData when absent
-    const links = storedLinks.exists
+    const baseLinks = storedLinks.exists
       ? (storedLinks.error ? [] : normalizeLinks(storedLinks.data, options))
       : normalizeLinks(
           typedMockData.links.map((l) => ({ ...l, is_active: true })),
           options,
         );
 
-    const warning = storedProfile.error || storedLinks.error;
+    const bundle = normalizeLoadedBundle(
+      storedProfile.exists && storedProfile.data ? storedProfile.data : null,
+      baseLinks,
+      localLogos.logos,
+    );
+
+    const warning = storedProfile.error || storedLinks.error || localLogos.error;
     return {
-      profile,
-      links,
+      profile: bundle.profile,
+      links: bundle.links,
+      customLogos: bundle.customLogos,
       profileId: mode.publicProfileId,
       source: 'local',
       error: warning,
@@ -79,6 +117,7 @@ export function useProfileData() {
       return {
         profile: normalizeProfile(null),
         links: [],
+        customLogos: [],
         profileId: null,
         source: 'unavailable',
         error: 'Supabase configuration is missing. Public profile cannot be loaded in production.',
@@ -95,11 +134,17 @@ export function useProfileData() {
       return {
         profile: normalizeProfile(null),
         links: [],
+        customLogos: [],
         profileId: null,
         source: 'unavailable',
         error: profileErr?.message || 'Configured public profile was not found.',
       };
     }
+
+    const rawRow = profileRow as Record<string, unknown>;
+    const rawSocials = (rawRow.socials && typeof rawRow.socials === 'object'
+      ? rawRow.socials
+      : null) as Record<string, unknown> | null;
 
     const { data: linksRows, error: linksErr } = await supabase
       .from('links')
@@ -108,10 +153,20 @@ export function useProfileData() {
       .eq('is_active', true)
       .order('sort_order', { ascending: true });
 
+    const baseLinks = linksErr
+      ? []
+      : normalizeLinks((linksRows || []) as DbLinkRow[], { activeOnly: true });
+    const bundle = normalizeLoadedBundle(
+      rawRow,
+      baseLinks,
+      normalizeCustomLogos(rawSocials?.custom_logos),
+    );
+
     if (linksErr) {
       return {
-        profile: normalizeProfile(profileRow as Record<string, unknown>),
+        profile: bundle.profile,
         links: [],
+        customLogos: bundle.customLogos,
         profileId: String(profileRow.id),
         source: 'supabase',
         error: linksErr.message,
@@ -119,8 +174,9 @@ export function useProfileData() {
     }
 
     return {
-      profile: normalizeProfile(profileRow as Record<string, unknown>),
-      links: normalizeLinks((linksRows || []) as DbLinkRow[], { activeOnly: true }),
+      profile: bundle.profile,
+      links: bundle.links,
+      customLogos: bundle.customLogos,
       profileId: String(profileRow.id),
       source: 'supabase',
     };
@@ -135,6 +191,7 @@ export function useProfileData() {
       return {
         profile: normalizeProfile(null),
         links: [],
+        customLogos: [],
         profileId: null,
         source: 'unavailable',
         error: 'Supabase configuration is missing. CMS is unavailable in production.',
@@ -151,11 +208,17 @@ export function useProfileData() {
       return {
         profile: normalizeProfile(null),
         links: [],
+        customLogos: [],
         profileId: null,
         source: 'unavailable',
         error: profileErr?.message || 'Designated profile row not found. Provision the profile row via SQL migration first.',
       };
     }
+
+    const rawRow = profileRow as Record<string, unknown>;
+    const rawSocials = (rawRow.socials && typeof rawRow.socials === 'object'
+      ? rawRow.socials
+      : null) as Record<string, unknown> | null;
 
     const { data: linksRows, error: linksErr } = await supabase
       .from('links')
@@ -163,10 +226,20 @@ export function useProfileData() {
       .eq('profile_id', profileRow.id)
       .order('sort_order', { ascending: true });
 
+    const baseLinks = linksErr
+      ? []
+      : normalizeLinks((linksRows || []) as DbLinkRow[], { activeOnly: false });
+    const bundle = normalizeLoadedBundle(
+      rawRow,
+      baseLinks,
+      normalizeCustomLogos(rawSocials?.custom_logos),
+    );
+
     if (linksErr) {
       return {
-        profile: normalizeProfile(profileRow as Record<string, unknown>),
+        profile: bundle.profile,
         links: [],
+        customLogos: bundle.customLogos,
         profileId: String(profileRow.id),
         source: 'supabase',
         error: linksErr.message,
@@ -174,31 +247,42 @@ export function useProfileData() {
     }
 
     return {
-      profile: normalizeProfile(profileRow as Record<string, unknown>),
-      links: normalizeLinks((linksRows || []) as DbLinkRow[], { activeOnly: false }),
+      profile: bundle.profile,
+      links: bundle.links,
+      customLogos: bundle.customLogos,
       profileId: String(profileRow.id),
       source: 'supabase',
     };
   };
 
-  const validateBeforeSave = (profile: ProfileData, links: LinkItem[]): string | null => {
-    if (profile.socials) {
-      for (const [key, val] of Object.entries(profile.socials)) {
-        if (key.startsWith('card') && typeof val === 'object' && val !== null) {
-          const card = val as SocialCard;
-          const res = validateExternalUrl(card.url);
-          if (!res.valid) {
-            return `Invalid social URL in ${key}: ${res.reason}`;
-          }
-        }
+  const validateBeforeSave = (
+    profile: ProfileData,
+    links: LinkItem[],
+    customLogos: readonly MasterLogo[] = [],
+  ): string | null => {
+    for (const [key, card] of getSocialCardEntries(profile.socials)) {
+      const iconId = (card.logoId || card.icon || '').trim();
+      const logo = resolveMasterLogo(iconId, customLogos);
+      if (!logo) {
+        return `Please select a platform logo for social link (${key}).`;
+      }
+      if (!card.url || !card.url.trim()) {
+        return `Destination URL is required for ${logo.name}.`;
+      }
+      const res = validateExternalUrl(card.url);
+      if (!res.valid) {
+        return `Invalid URL for ${logo.name}: ${res.reason}`;
       }
     }
 
     for (let i = 0; i < links.length; i++) {
       const link = links[i];
-      const res = validateExternalUrl(link.url);
-      if (!res.valid) {
-        return `Invalid URL on link #${i + 1} ("${link.title || 'Untitled'}"): ${res.reason}`;
+      const check = validateLinkFields(link);
+      if (check.titleError) {
+        return `Link #${i + 1}: ${check.titleError}`;
+      }
+      if (check.urlError) {
+        return `Link #${i + 1} ("${link.title || 'Untitled link'}"): ${check.urlError}`;
       }
     }
 
@@ -209,14 +293,27 @@ export function useProfileData() {
     profile: ProfileData,
     links: LinkItem[],
     targetProfileId: string | null,
+    customLogos: readonly MasterLogo[] = [],
   ): Promise<SaveDataResult> => {
-    const validationErr = validateBeforeSave(profile, links);
+    const sanitizedLogos = normalizeCustomLogos(customLogos);
+    const validationErr = validateBeforeSave(profile, links, sanitizedLogos);
     if (validationErr) {
       return { ok: false, error: validationErr };
     }
 
     if (mode.isLocalMode) {
-      const profileWrite = writeLocalStorageJson('cms-profile', profile);
+      const logosWrite = saveLocalCustomLogos(sanitizedLogos);
+      if (!logosWrite.ok) {
+        return { ok: false, error: logosWrite.error };
+      }
+
+      const { custom_logos: _omitted, ...cleanSocials } = migrateSocials(profile.socials);
+      const profileToSave: ProfileData = {
+        ...profile,
+        socials: cleanSocials,
+      };
+
+      const profileWrite = writeLocalStorageJson('cms-profile', profileToSave);
       if (!profileWrite.ok) {
         return { ok: false, error: profileWrite.error };
       }
@@ -226,7 +323,7 @@ export function useProfileData() {
         return { ok: false, error: linksWrite.error };
       }
 
-      return { ok: true, links };
+      return { ok: true, links, customLogos: sanitizedLogos };
     }
 
     // Production / Supabase mode never falls back to local mock writes
@@ -240,6 +337,8 @@ export function useProfileData() {
       meta_title: profile.meta_title || null,
       meta_description: profile.meta_description || null,
       favicon_url: profile.faviconUrl || null,
+      font_family: normalizePublicFont(profile.fontFamily),
+      custom_logos: sanitizedLogos,
     };
 
     const { error: profileUpdateErr } = await supabase
@@ -312,12 +411,13 @@ export function useProfileData() {
       .order('sort_order', { ascending: true });
 
     if (refreshErr) {
-      return { ok: true, links };
+      return { ok: true, links, customLogos: sanitizedLogos };
     }
 
     return {
       ok: true,
       links: normalizeLinks((refreshedLinks || []) as DbLinkRow[], { activeOnly: false }),
+      customLogos: sanitizedLogos,
     };
   };
 

@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import ElectricBorder from '../../ui/ElectricBorder/index.vue';
+import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
+import { NO_LINK_ICON, resolveMasterLogo } from '../../../lib/logoRegistry';
 import { getSafeHref, isSafeImageSrc } from '../../../lib/validation';
-import type { LinkItem, ThemeId } from '../../../types/cms';
+import type { LinkItem, MasterLogo, ThemeId } from '../../../types/cms';
 
 const props = defineProps<{
   link: LinkItem;
   theme: ThemeId;
   electricAccentColor?: string;
+  customLogos?: readonly MasterLogo[];
 }>();
 
 const isRetro = computed(() => props.theme === 'retro');
@@ -25,7 +28,12 @@ const customGlowStyle = computed(() => {
   return {};
 });
 
-const isCustomIcon = computed(() => isSafeImageSrc(props.link.icon));
+const isNoIcon = computed(() => !props.link.icon || props.link.icon === NO_LINK_ICON);
+const isCustomImage = computed(() => {
+  if (isNoIcon.value) return false;
+  const resolved = resolveMasterLogo(props.link.icon, props.customLogos || []);
+  return resolved?.source === 'custom' || isSafeImageSrc(props.link.icon);
+});
 </script>
 
 <template>
@@ -65,8 +73,9 @@ const isCustomIcon = computed(() => isSafeImageSrc(props.link.icon));
       />
 
       <div class="flex items-center gap-4 relative z-10">
-        <!-- Icon Container -->
-        <div 
+        <!-- Icon Container (Omitted cleanly when No icon is selected) -->
+        <div
+          v-if="!isNoIcon"
           :class="[
             'flex items-center justify-center p-3 transition-transform duration-300 group-hover:scale-110 shrink-0',
             isRetro 
@@ -75,53 +84,14 @@ const isCustomIcon = computed(() => isSafeImageSrc(props.link.icon));
                 ? 'bg-slate-950 text-slate-100 rounded-xl'
                 : 'bg-slate-100 text-slate-800 rounded-xl'
           ]"
-          :style="activeAccentColor ? { color: activeAccentColor, backgroundColor: `${activeAccentColor}12` } : {}"
+          :style="activeAccentColor && !isCustomImage ? { color: activeAccentColor, backgroundColor: `${activeAccentColor}12` } : activeAccentColor ? { backgroundColor: `${activeAccentColor}12` } : {}"
         >
-          <!-- Custom uploaded icon rendering -->
-          <img v-if="isCustomIcon" :src="link.icon" alt="" class="w-5 h-5 object-contain rounded" />
-
-          <!-- Preset SVG Icons -->
-          <template v-else>
-            <!-- Globe -->
-            <svg v-if="link.icon.toLowerCase() === 'globe'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="w-5 h-5" stroke-width="2" fill="none" stroke="currentColor">
-              <circle cx="12" cy="12" r="10" />
-              <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-              <path d="M2 12h20" />
-            </svg>
-
-            <!-- YouTube -->
-            <svg v-else-if="link.icon.toLowerCase() === 'youtube'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="w-5 h-5" stroke-width="2" fill="none" stroke="currentColor">
-              <path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17" />
-              <polygon points="10 15 15 12 10 9" fill="currentColor" />
-            </svg>
-
-            <!-- Figma -->
-            <svg v-else-if="link.icon.toLowerCase() === 'figma'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="w-5 h-5" stroke-width="2" fill="none" stroke="currentColor">
-              <path d="M5 5.5A3.5 3.5 0 0 1 8.5 2H12v7H8.5A3.5 3.5 0 0 1 5 5.5z" />
-              <path d="M12 2h3.5a3.5 3.5 0 1 1 0 7H12V2z" />
-              <path d="M12 9h3.5a3.5 3.5 0 1 1-3.5 3.5V9z" />
-              <path d="M5 12.5A3.5 3.5 0 0 1 8.5 9H12v3.5a3.5 3.5 0 1 1-7 0z" />
-              <path d="M5 18.5A3.5 3.5 0 0 1 8.5 15H12v3.5A3.5 3.5 0 0 1 8.5 22h-.03a3.47 3.47 0 0 1-3.47-3.5z" />
-            </svg>
-
-            <!-- GitHub -->
-            <svg v-else-if="link.icon.toLowerCase() === 'github'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="w-5 h-5" stroke-width="2" fill="none" stroke="currentColor">
-              <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
-              <path d="M9 18c-4.51 2-5-2-7-2" />
-            </svg>
-
-            <!-- Newsletter / Email -->
-            <svg v-else-if="link.icon.toLowerCase() === 'newsletter' || link.icon.toLowerCase() === 'email'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="w-5 h-5" stroke-width="2" fill="none" stroke="currentColor">
-              <rect width="20" height="16" x="2" y="4" rx="2" />
-              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-            </svg>
-
-            <!-- Fallback globe -->
-            <svg v-else xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="w-5 h-5" stroke-width="2" fill="none" stroke="currentColor">
-              <circle cx="12" cy="12" r="10" />
-              <path d="m10 15 5-3-5-3" />
-            </svg>
-          </template>
+          <UiSocialLogoIcon
+            :icon="link.icon"
+            :custom-logos="customLogos || []"
+            size-class="w-5 h-5"
+            :stroke-width="2"
+          />
         </div>
 
         <!-- Text Area -->

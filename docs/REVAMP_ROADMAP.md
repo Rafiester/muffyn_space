@@ -16,7 +16,13 @@
 ### Phase 0.3 — AI Skills Integration & Workflow Optimization *(Completed)*
 - Audited 7 installed skills in `.agents/skills/` (noting missing `tailwind-patterns`, Nuxt 5 vs Nuxt 3 adaptation, and `design-taste-frontend` review-only constraints), established task-specific selection & context-efficiency rules in [SKILL_WORKFLOW.md](SKILL_WORKFLOW.md), and added anti-AI-slop, product, and customization-first principles to [DESIGN.md](../DESIGN.md).
 
-### Phase 1 / Phase 2 — Remote DB Provisioning, SSR/SEO & Architecture Refinements *(Pending Owner Direction)*
+### Phase 0.4 — Supabase Keep Alive GitHub Actions Workflow *(Completed Locally)*
+- Added [.github/workflows/supabase-keep-alive.yml](../.github/workflows/supabase-keep-alive.yml) (`01:00 UTC` / `13:00 UTC` + `workflow_dispatch`), configured read-only `/rest/v1/profiles?select=id&limit=1` health checks with publishable key secrets, and documented secret setup in [README.md](../README.md).
+
+### Phase 1.0 — Complete CMS Redesign (Atlassian-Inspired Pastel System) *(Completed Locally)*
+- Replaced dark-matte CMS styling with isolated light pastel semantic tokens ([assets/css/cms/](../assets/css/cms/)), persistent `AdminTopbar` + collapsible `AdminSidebar`, shared `components/admin/ui/` primitives (`CmsDialog`, `CmsToast`, `CmsBadge`, `CmsPageHeader`), dirty-state unsaved guard, redesigned Login/Dashboard/Profile/Avatar/Socials/Links/Appearance/Settings editors, accessible Up/Down link reordering, preset icon selectors, contained 6-theme visual selector cards, and transparency-preserving favicon uploads—with zero new npm dependencies.
+
+### Remaining Technical & Product Priorities *(Pending Owner Direction)*
 - **Authentication & Security** ([AUD-01..05], [SEC-01..07]):
   - Remove hardcoded `admin`/`admin` fallback and Autofill card from production builds (optionally gate demo mode behind `import.meta.dev`).
   - Replace forged client JWTs (`generateRealJWT`) with verified Supabase Auth sessions (`HttpOnly` cookies or server-side verification) and add `supabase.auth.signOut()` on logout.

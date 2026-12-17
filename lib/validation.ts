@@ -17,6 +17,38 @@ export interface UrlValidationResult {
   reason?: string;
 }
 
+export interface LinkFieldsValidation {
+  titleError: string | null;
+  urlError: string | null;
+  firstInvalidField: 'title' | 'url' | null;
+}
+
+export function validateLinkFields(link: {
+  title?: string | null;
+  url?: string | null;
+}): LinkFieldsValidation {
+  const titleTrimmed = (link.title ?? '').trim();
+  const urlTrimmed = (link.url ?? '').trim();
+
+  const titleError = titleTrimmed ? null : 'Link title is required.';
+
+  let urlError: string | null = null;
+  if (!urlTrimmed) {
+    urlError = 'Destination URL is required.';
+  } else {
+    const urlCheck = validateExternalUrl(urlTrimmed);
+    if (!urlCheck.valid) {
+      urlError = urlCheck.reason || 'Please enter a valid URL starting with https://, http://, mailto:, or tel:.';
+    }
+  }
+
+  return {
+    titleError,
+    urlError,
+    firstInvalidField: titleError ? 'title' : urlError ? 'url' : null,
+  };
+}
+
 function hasControlChars(str: string): boolean {
   for (let i = 0; i < str.length; i++) {
     const code = str.charCodeAt(i);
@@ -85,6 +117,8 @@ export function isSafeImageSrc(raw: string | undefined | null): boolean {
 export interface ImageValidationOptions {
   maxBytes: number;
   allowIco?: boolean;
+  minDimension?: number;
+  maxDimension?: number;
 }
 
 export interface ImageValidationResult {
@@ -125,28 +159,46 @@ export async function validateImageFile(
     };
   }
 
-  // Verify the image decodes cleanly in the browser
+  // Verify the image decodes cleanly and satisfies dimension bounds in the browser
   if (typeof window !== 'undefined' && !isIcoExtension) {
-    const decoded = await canDecodeImage(file);
-    if (!decoded) {
+    const dims = await getDecodedImageDimensions(file);
+    if (!dims) {
       return { valid: false, reason: 'The selected file is corrupted or not a valid image.' };
+    }
+    const minDim = options.minDimension ?? 1;
+    const maxDim = options.maxDimension ?? 4096;
+    if (dims.width < minDim || dims.height < minDim) {
+      return {
+        valid: false,
+        reason: `Image dimensions are too small (minimum ${minDim}×${minDim}px).`,
+      };
+    }
+    if (dims.width > maxDim || dims.height > maxDim) {
+      return {
+        valid: false,
+        reason: `Image dimensions are too large (maximum ${maxDim}×${maxDim}px).`,
+      };
     }
   }
 
   return { valid: true };
 }
 
-function canDecodeImage(file: File): Promise<boolean> {
+function getDecodedImageDimensions(file: File): Promise<{ width: number; height: number } | null> {
   return new Promise((resolve) => {
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
-      resolve(img.width > 0 && img.height > 0);
+      if (img.width > 0 && img.height > 0) {
+        resolve({ width: img.width, height: img.height });
+      } else {
+        resolve(null);
+      }
     };
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      resolve(false);
+      resolve(null);
     };
     img.src = objectUrl;
   });

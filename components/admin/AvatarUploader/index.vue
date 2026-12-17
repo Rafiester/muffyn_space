@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { shallowRef, watch, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
+import { useCmsTheme } from '../../../composables/useCmsTheme';
 
 const props = defineProps<{
   file: File;
@@ -10,40 +11,19 @@ const emit = defineEmits<{
   (e: 'close'): void;
 }>();
 
-const previewCanvas = ref<HTMLCanvasElement | null>(null);
-const imageElement = ref<HTMLImageElement | null>(null);
-const imageUrl = ref<string>('');
-const errorMessage = ref<string>('');
-const rendering = ref<boolean>(false);
+const { cmsTheme } = useCmsTheme();
+const previewCanvas = useTemplateRef<HTMLCanvasElement>('previewCanvas');
+const closeBtnRef = useTemplateRef<HTMLButtonElement>('closeBtn');
+const imageElement = shallowRef<HTMLImageElement | null>(null);
+const errorMessage = shallowRef('');
+const rendering = shallowRef(false);
 
-// Crop adjustments state
-const zoom = ref<number>(1.0);
-const offsetX = ref<number>(0); // Percentage offset from center (-100 to 100)
-const offsetY = ref<number>(0); // Percentage offset from center (-100 to 100)
+const zoom = shallowRef<number>(1.0);
+const offsetX = shallowRef<number>(0);
+const offsetY = shallowRef<number>(0);
 
 const canvasWidth = 240;
 const canvasHeight = 240;
-
-// Watch adjustments to redraw
-watch([zoom, offsetX, offsetY], () => {
-  drawPreview();
-});
-
-// Load the selected file into an image element
-const loadImage = () => {
-  const reader = new FileReader();
-  reader.onload = (event) => {
-    imageUrl.value = event.target?.result as string;
-
-    const img = new Image();
-    img.src = imageUrl.value;
-    img.onload = () => {
-      imageElement.value = img;
-      setTimeout(drawPreview, 50); // Small delay to ensure render context is ready
-    };
-  };
-  reader.readAsDataURL(props.file);
-};
 
 const drawPreview = () => {
   const canvas = previewCanvas.value;
@@ -55,20 +35,15 @@ const drawPreview = () => {
 
   ctx.clearRect(0, 0, canvasWidth, canvasHeight);
 
-  // Crop square region based on zoom
   const sourceMinSize = Math.min(img.width, img.height);
   const cropSize = sourceMinSize / zoom.value;
-
   const maxOffsetX = (img.width - cropSize) / 2;
   const maxOffsetY = (img.height - cropSize) / 2;
-
   const centerX = (img.width - cropSize) / 2;
   const centerY = (img.height - cropSize) / 2;
-
   const actualOffsetX = centerX + (offsetX.value / 100) * maxOffsetX;
   const actualOffsetY = centerY + (offsetY.value / 100) * maxOffsetY;
 
-  // Clip to circle for avatar preview
   ctx.save();
   ctx.beginPath();
   ctx.arc(canvasWidth / 2, canvasHeight / 2, canvasWidth / 2 - 4, 0, Math.PI * 2);
@@ -88,12 +63,41 @@ const drawPreview = () => {
 
   ctx.restore();
 
-  // Draw border circle
-  ctx.strokeStyle = '#af413c'; // Accent color matching user's dashboard theme
+  ctx.strokeStyle = cmsTheme.value === 'dark' ? '#579DFF' : '#0C66E4';
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.arc(canvasWidth / 2, canvasHeight / 2, canvasWidth / 2 - 4, 0, Math.PI * 2);
   ctx.stroke();
+};
+
+watch([zoom, offsetX, offsetY], () => {
+  drawPreview();
+});
+
+const loadImage = () => {
+  errorMessage.value = '';
+  const reader = new FileReader();
+  reader.onload = (event) => {
+    const src = event.target?.result;
+    if (typeof src !== 'string') {
+      errorMessage.value = 'Could not read image preview.';
+      return;
+    }
+
+    const img = new Image();
+    img.onload = () => {
+      imageElement.value = img;
+      requestAnimationFrame(drawPreview);
+    };
+    img.onerror = () => {
+      errorMessage.value = 'Unable to decode selected image.';
+    };
+    img.src = src;
+  };
+  reader.onerror = () => {
+    errorMessage.value = 'Failed to load selected file.';
+  };
+  reader.readAsDataURL(props.file);
 };
 
 const handleSaveCrop = () => {
@@ -108,21 +112,17 @@ const handleSaveCrop = () => {
     outputCanvas.width = 1024;
     outputCanvas.height = 1024;
     const ctx = outputCanvas.getContext('2d');
-    if (!ctx) throw new Error('Could not get 2d context');
+    if (!ctx) throw new Error('Could not initialize image canvas context');
 
     const sourceMinSize = Math.min(img.width, img.height);
     const cropSize = sourceMinSize / zoom.value;
-
     const maxOffsetX = (img.width - cropSize) / 2;
     const maxOffsetY = (img.height - cropSize) / 2;
-
     const centerX = (img.width - cropSize) / 2;
     const centerY = (img.height - cropSize) / 2;
-
     const actualOffsetX = centerX + (offsetX.value / 100) * maxOffsetX;
     const actualOffsetY = centerY + (offsetY.value / 100) * maxOffsetY;
 
-    // Draw high quality 1024x1024 cropped output
     ctx.drawImage(
       img,
       Math.max(0, Math.min(actualOffsetX, img.width - cropSize)),
@@ -135,115 +135,186 @@ const handleSaveCrop = () => {
       1024
     );
 
-    const base64 = outputCanvas.toDataURL('image/jpeg', 0.90);
+    const base64 = outputCanvas.toDataURL('image/jpeg', 0.9);
     emit('crop', base64);
   } catch (err: unknown) {
     console.error(err);
-    errorMessage.value = 'Failed to generate cropped image.';
+    errorMessage.value = 'Failed to generate cropped image. Please try another photo.';
   } finally {
     rendering.value = false;
   }
 };
 
-// Initial load
-loadImage();
+const resetAdjustments = () => {
+  zoom.value = 1.0;
+  offsetX.value = 0;
+  offsetY.value = 0;
+};
+
+const handleKeyDown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    emit('close');
+  }
+};
+
+onMounted(() => {
+  loadImage();
+  window.addEventListener('keydown', handleKeyDown);
+  closeBtnRef.value?.focus();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeyDown);
+});
 </script>
 
 <template>
-  <div class="fixed inset-0 z-[100] bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="bg-[#151419] border border-white/[0.08] rounded-3xl w-full max-w-md p-5 shadow-2xl flex flex-col text-white max-h-[80dvh] overflow-y-auto">
-      
-      <!-- Header -->
-      <div class="flex justify-between items-center mb-4 pb-3 border-b border-white/[0.06]">
-        <h3 class="text-sm font-bold uppercase tracking-wider text-white/80">Crop & Resize Avatar</h3>
-        <button 
-          @click="emit('close')" 
-          class="text-white/40 hover:text-white p-1 hover:bg-white/[0.04] rounded-full transition-all duration-200"
-          aria-label="Close cropper"
+  <Teleport to="body">
+    <div
+      class="cms-root fixed inset-0 z-[115] flex items-center justify-center p-4 overscroll-contain"
+      :data-cms-theme="cmsTheme"
+    >
+      <div
+        class="fixed inset-0 bg-[var(--cms-backdrop)] backdrop-blur-[1px]"
+        aria-hidden="true"
+        @click="emit('close')"
+      />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cropper-dialog-title"
+        class="relative z-10 w-full max-w-md bg-[var(--cms-surface-elevated)] border border-[var(--cms-border-subtle)] rounded-[var(--cms-radius-modal)] shadow-[var(--cms-shadow-modal)] p-6 flex flex-col max-h-[90dvh] overflow-y-auto cms-scrollbar"
+      >
+        <!-- Header -->
+        <div class="flex items-start justify-between gap-4 pb-4 border-b border-[var(--cms-border-subtle)]">
+          <div>
+            <h2 id="cropper-dialog-title" class="cms-section-title">
+              Crop profile image
+            </h2>
+            <p class="cms-supporting-text mt-0.5">
+              Adjust zoom and framing. Saved as a 1024×1024 avatar.
+            </p>
+          </div>
+          <button
+            ref="closeBtn"
+            type="button"
+            class="cms-btn cms-btn-subtle cms-btn-icon -mr-1.5 -mt-1.5"
+            aria-label="Close cropper"
+            @click="emit('close')"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Canvas Preview -->
+        <div class="my-5 flex flex-col items-center">
+          <div class="p-3 rounded-[var(--cms-radius-card)] bg-[var(--cms-canvas)] border border-[var(--cms-border-subtle)] flex items-center justify-center">
+            <canvas
+              ref="previewCanvas"
+              :width="canvasWidth"
+              :height="canvasHeight"
+              class="rounded-full max-w-full"
+            />
+          </div>
+        </div>
+
+        <!-- Error Message -->
+        <div
+          v-if="errorMessage"
+          role="alert"
+          class="mb-4 p-3 rounded-[var(--cms-radius-nav)] bg-[var(--cms-rose-bg)] border border-[var(--cms-rose-border)] text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)]"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-5 h-5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <!-- Preview Canvas -->
-      <div class="flex flex-col items-center">
-        <div class="border border-white/[0.06] p-1 rounded-3xl bg-black/40 mb-4 relative flex items-center justify-center">
-          <canvas 
-            ref="previewCanvas" 
-            :width="canvasWidth" 
-            :height="canvasHeight"
-            class="rounded-2xl max-w-full"
-          ></canvas>
+          {{ errorMessage }}
         </div>
 
-        <!-- Adjustment Controls -->
-        <div class="w-full space-y-3 px-2 mb-4 text-xs text-white/50">
-          <div class="space-y-1">
-            <div class="flex justify-between font-bold uppercase tracking-wider">
-              <span>Zoom</span>
-              <span class="text-[#af413c]">{{ zoom.toFixed(1) }}x</span>
+        <!-- Controls -->
+        <div class="space-y-4">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="crop-zoom" class="cms-label !mb-0">Zoom</label>
+              <AdminUiCmsBadge tone="blue" class="cms-tabular">
+                {{ zoom.toFixed(1) }}×
+              </AdminUiCmsBadge>
             </div>
-            <input 
-              type="range" 
-              v-model.number="zoom" 
-              min="1.0" 
-              max="3.0" 
-              step="0.1" 
-              class="w-full accent-[#af413c] cursor-pointer h-1 bg-white/[0.06] rounded appearance-none" 
+            <input
+              id="crop-zoom"
+              v-model.number="zoom"
+              type="range"
+              min="1.0"
+              max="3.0"
+              step="0.1"
+              class="cms-range"
             />
           </div>
 
-          <div class="space-y-1">
-            <div class="flex justify-between font-bold uppercase tracking-wider">
-              <span>Horizontal Shift</span>
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="crop-offset-x" class="cms-label !mb-0">Horizontal position</label>
+              <span class="cms-tabular cms-supporting-text">{{ offsetX }}%</span>
             </div>
-            <input 
-              type="range" 
-              v-model.number="offsetX" 
-              min="-100" 
-              max="100" 
-              step="1" 
-              class="w-full accent-[#af413c] cursor-pointer h-1 bg-white/[0.06] rounded appearance-none" 
+            <input
+              id="crop-offset-x"
+              v-model.number="offsetX"
+              type="range"
+              min="-100"
+              max="100"
+              step="1"
+              class="cms-range"
             />
           </div>
 
-          <div class="space-y-1">
-            <div class="flex justify-between font-bold uppercase tracking-wider">
-              <span>Vertical Shift</span>
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="crop-offset-y" class="cms-label !mb-0">Vertical position</label>
+              <span class="cms-tabular cms-supporting-text">{{ offsetY }}%</span>
             </div>
-            <input 
-              type="range" 
-              v-model.number="offsetY" 
-              min="-100" 
-              max="100" 
-              step="1" 
-              class="w-full accent-[#af413c] cursor-pointer h-1 bg-white/[0.06] rounded appearance-none" 
+            <input
+              id="crop-offset-y"
+              v-model.number="offsetY"
+              type="range"
+              min="-100"
+              max="100"
+              step="1"
+              class="cms-range"
             />
           </div>
         </div>
 
-        <!-- Action Buttons -->
-        <div class="flex gap-3 w-full border-t border-white/[0.06] pt-4">
-          <button 
-            @click="emit('close')" 
-            class="flex-1 bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] hover:border-white/10 text-white/80 hover:text-white rounded-xl text-xs font-bold transition-all py-2.5"
+        <!-- Footer -->
+        <div class="mt-6 pt-4 border-t border-[var(--cms-border-subtle)] flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
+          <button
+            type="button"
+            class="cms-btn cms-btn-subtle cms-btn-sm w-full sm:w-auto"
+            @click="resetAdjustments"
           >
-            Cancel
+            Reset framing
           </button>
-          <button 
-            @click="handleSaveCrop" 
-            :disabled="rendering"
-            class="flex-1 bg-[#af413c] hover:bg-[#c94b45] text-white rounded-xl text-xs font-bold transition-all py-2.5 active:scale-95 disabled:opacity-50"
-          >
-            Save Crop (1024x1024)
-          </button>
+
+          <div class="flex flex-col-reverse sm:flex-row gap-2">
+            <button
+              type="button"
+              class="cms-btn cms-btn-secondary w-full sm:w-auto"
+              @click="emit('close')"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              :disabled="rendering || !imageElement"
+              class="cms-btn cms-btn-primary w-full sm:w-auto"
+              @click="handleSaveCrop"
+            >
+              {{ rendering ? 'Processing…' : 'Apply crop' }}
+            </button>
+          </div>
         </div>
       </div>
-
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <style scoped src="./AvatarUploader.css"></style>

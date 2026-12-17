@@ -1,4 +1,6 @@
 import profileData from '../data/mockData.json';
+import { getSocialCardEntries, SOCIAL_CARD_KEYS } from './logoRegistry';
+import { normalizePublicFont } from './publicFonts';
 import {
   ALLOWED_THEMES,
   type LinkItem,
@@ -27,6 +29,7 @@ interface LegacySocialsShape {
   meta_title?: string | null;
   meta_description?: string | null;
   favicon_url?: string | null;
+  font_family?: string | null;
   card1?: unknown;
   card2?: unknown;
 }
@@ -63,6 +66,7 @@ export function migrateSocials(
     meta_title: rawSocials.meta_title ?? null,
     meta_description: rawSocials.meta_description ?? null,
     favicon_url: rawSocials.favicon_url ?? null,
+    font_family: rawSocials.font_family ?? null,
   };
 }
 
@@ -71,6 +75,7 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
     return {
       ...typedMockData.profile,
       active_theme: normalizeTheme(typedMockData.settings?.activeTheme, 'clean-light'),
+      fontFamily: normalizePublicFont(typedMockData.profile?.fontFamily),
       meta_title: '',
       meta_description: '',
       electricAccentColor: typedMockData.settings?.electricAccentColor || '#6366f1',
@@ -111,12 +116,17 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
         ? raw.electric_accent_color
         : typedMockData.settings?.electricAccentColor || '#6366f1';
 
+  const fontFamily = normalizePublicFont(
+    raw.fontFamily ?? raw.font_family ?? rawSocials?.font_family
+  );
+
   return {
     name: typeof raw.name === 'string' ? raw.name : typeof raw.display_name === 'string' ? raw.display_name : '',
     title: typeof raw.title === 'string' ? raw.title : '',
     bio: typeof raw.bio === 'string' ? raw.bio : '',
     avatar: typeof raw.avatar === 'string' ? raw.avatar : typeof raw.avatar_url === 'string' ? raw.avatar_url : '',
     active_theme: normalizeTheme(raw.active_theme ?? raw.activeTheme, 'clean-light'),
+    fontFamily,
     meta_title: metaTitle,
     meta_description: metaDescription,
     electricAccentColor: electricAccent,
@@ -154,13 +164,29 @@ export function normalizeLinks(
 }
 
 export function extractSocialCards(socials: SocialsMap | undefined): Array<[string, SocialCard]> {
-  if (!socials) return [];
-  return Object.entries(socials).filter(
-    (entry): entry is [string, SocialCard] => {
-      const [key, val] = entry;
-      return key.startsWith('card') && typeof val === 'object' && val !== null && Boolean(val.url);
-    },
-  );
+  return getSocialCardEntries(socials).filter(([, val]) => Boolean(val.url && val.url.trim()));
+}
+
+/**
+ * Strips legacy blank-URL slots loaded from older Clear-slot storage states
+ * without altering intentionally added draft rows during active editing.
+ */
+export function stripEmptySocialSlots(socials: SocialsMap): SocialsMap {
+  const next: SocialsMap = { ...socials };
+  const activeEntries = getSocialCardEntries(next).filter(([, val]) => Boolean(val.url?.trim()));
+
+  for (const key of SOCIAL_CARD_KEYS) {
+    delete next[key];
+  }
+
+  activeEntries.forEach(([, val], idx) => {
+    const targetKey = SOCIAL_CARD_KEYS[idx];
+    if (targetKey) {
+      next[targetKey] = val;
+    }
+  });
+
+  return next;
 }
 
 export function readLocalStorageJson<T>(key: string): { exists: boolean; data: T | null; error?: string } {

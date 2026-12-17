@@ -5,19 +5,29 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="mt-8 pt-6 border-t border-white/[0.04] text-center flex flex-col items-center gap-2">
+  <div class="mt-6 p-4 rounded-[var(--cms-radius-nav)] bg-[var(--cms-cyan-bg)] border border-[var(--cms-cyan-border)] text-left space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <AdminUiCmsBadge tone="cyan" dot>
+        Local development
+      </AdminUiCmsBadge>
+      <span class="text-[12px] leading-[16px] font-medium text-[var(--cms-cyan-fg)]">Browser storage</span>
+    </div>
+
+    <p class="cms-supporting-text">
+      No Supabase credentials required while developing locally. Demo credentials are
+      <code class="px-1.5 py-0.5 rounded bg-[var(--cms-code-bg)] text-[var(--cms-text-primary)] font-mono text-[12px]">admin</code> /
+      <code class="px-1.5 py-0.5 rounded bg-[var(--cms-code-bg)] text-[var(--cms-text-primary)] font-mono text-[12px]">admin</code>.
+    </p>
+
     <button
       type="button"
-      class="px-3 py-1.5 bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.06] hover:border-white/[0.1] text-slate-300 rounded-xl text-[10px] font-bold transition-all flex items-center gap-1.5"
+      class="cms-btn cms-btn-secondary w-full"
       @click="emit('autofill')"
     >
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5 text-[#e8736e]">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-[var(--cms-primary)]" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z" />
       </svg>
-      <span>Autofill Demo Admin</span>
+      <span>Autofill demo credentials</span>
     </button>
-    <span class="text-[9px] text-slate-500 font-medium">
-      Local dev credentials: username <b>admin</b> / password <b>admin</b>
-    </span>
   </div>
 </template>

@@ -7,8 +7,20 @@ import ProfileHeader from '../../profile/ProfileHeader/index.vue';
 import ProfileFooter from '../../profile/ProfileFooter/index.vue';
 import { useProfileData } from '../../../composables/useProfileData';
 import { normalizeTheme } from '../../../lib/dataNormalizer';
+import {
+  ensurePublicFontLoaded,
+  getPublicFontFamilyCss,
+  normalizePublicFont,
+} from '../../../lib/publicFonts';
 import { isSafeImageSrc } from '../../../lib/validation';
-import { ALLOWED_THEMES, type LinkItem, type ProfileData, type ThemeId } from '../../../types/cms';
+import {
+  ALLOWED_THEMES,
+  type LinkItem,
+  type MasterLogo,
+  type ProfileData,
+  type PublicFontId,
+  type ThemeId,
+} from '../../../types/cms';
 
 const { mode, supabase, loadPublicData } = useProfileData();
 
@@ -16,12 +28,27 @@ const theme = ref<ThemeId>('clean-light');
 const mounted = ref(false);
 const profile = ref<ProfileData | null>(null);
 const links = ref<LinkItem[]>([]);
+const customLogos = ref<MasterLogo[]>([]);
 const electricAccentColor = ref<string>('#6366f1');
 const loading = ref(true);
 const unavailable = ref(false);
 const error = ref<string | null>(null);
 
 const isRetro = computed(() => theme.value === 'retro');
+const activeFontId = computed<PublicFontId>(() => normalizePublicFont(profile.value?.fontFamily));
+
+const applyPublicFont = (fontId: PublicFontId) => {
+  if (typeof document === 'undefined') return;
+  const cssFamily = getPublicFontFamilyCss(fontId);
+  if (fontId !== 'default' && cssFamily) {
+    ensurePublicFontLoaded(fontId);
+    document.documentElement.setAttribute('data-custom-font', fontId);
+    document.documentElement.style.setProperty('--public-font-family', cssFamily);
+  } else {
+    document.documentElement.removeAttribute('data-custom-font');
+    document.documentElement.style.removeProperty('--public-font-family');
+  }
+};
 
 const pageTitle = computed(() => {
   const customTitle = profile.value?.meta_title || profile.value?.socials?.meta_title;
@@ -75,6 +102,7 @@ async function loadData() {
   unavailable.value = false;
   profile.value = result.profile;
   links.value = result.links;
+  customLogos.value = result.customLogos;
   if (result.profile.electricAccentColor) {
     electricAccentColor.value = result.profile.electricAccentColor;
   }
@@ -90,6 +118,7 @@ async function loadData() {
 
   theme.value = targetTheme;
   document.documentElement.setAttribute('data-theme', targetTheme);
+  applyPublicFont(normalizePublicFont(result.profile.fontFamily));
 
   loading.value = false;
   mounted.value = true;
@@ -99,7 +128,10 @@ let profileChannel: RealtimeChannel | null = null;
 let linksChannel: RealtimeChannel | null = null;
 
 const handleStorageChange = (e: StorageEvent) => {
-  if (mode.isLocalMode && (e.key === 'cms-profile' || e.key === 'cms-links')) {
+  if (
+    mode.isLocalMode &&
+    (e.key === 'cms-profile' || e.key === 'cms-links' || e.key === 'muffyn-master-logos')
+  ) {
     loadData();
   }
 };
@@ -143,6 +175,10 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('storage', handleStorageChange);
+  if (typeof document !== 'undefined') {
+    document.documentElement.removeAttribute('data-custom-font');
+    document.documentElement.style.removeProperty('--public-font-family');
+  }
   if (profileChannel && supabase) {
     supabase.removeChannel(profileChannel);
   }
@@ -163,18 +199,35 @@ onBeforeUnmount(() => {
     <p class="text-sm text-slate-600 max-w-md">{{ error || 'This space is not configured yet.' }}</p>
   </div>
 
-  <div v-else :class="['min-h-screen w-full relative flex flex-col items-center justify-between pb-12 pt-6 transition-all duration-300', isRetro ? 'retro-grid' : '']">
+  <div
+    v-else
+    :data-custom-font="activeFontId !== 'default' ? activeFontId : undefined"
+    :class="['public-space min-h-screen w-full relative flex flex-col items-center justify-between pb-12 pt-6 transition-all duration-300', isRetro ? 'retro-grid' : '']"
+  >
     <!-- Floating Theme Switcher (bottom-right FAB) -->
     <ThemeToggle :currentTheme="theme" :electricAccentColor="electricAccentColor" @theme-change="handleThemeChange" />
 
     <!-- Main Link-in-Bio Container -->
     <main class="w-full max-w-4xl px-4 md:px-8 flex-1 flex flex-col items-center">
       <!-- Dynamic Profile Header -->
-      <ProfileHeader v-if="profile" :profile="profile" :theme="theme" :electricAccentColor="electricAccentColor" />
+      <ProfileHeader
+        v-if="profile"
+        :profile="profile"
+        :theme="theme"
+        :electricAccentColor="electricAccentColor"
+        :customLogos="customLogos"
+      />
 
       <!-- Dynamic Link List -->
       <section :class="['w-full flex flex-col mb-12 mt-4', theme === 'electric' ? 'gap-0 electric-list' : 'gap-4']">
-        <LinkCard v-for="link in links" :key="link.id" :link="link" :theme="theme" :electricAccentColor="electricAccentColor" />
+        <LinkCard
+          v-for="link in links"
+          :key="link.id"
+          :link="link"
+          :theme="theme"
+          :electricAccentColor="electricAccentColor"
+          :customLogos="customLogos"
+        />
       </section>
     </main>
 

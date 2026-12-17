@@ -18,7 +18,7 @@
 | `avatar_url` | `TEXT` | `TEXT` | Stores URL or 1024×1024 base64 Data URI | Storage bucket (`avatars`) mentioned in `schema.sql` is unused. |
 | `active_theme` | `TEXT DEFAULT 'clean-light'` | `TEXT DEFAULT 'minimalist'` | Expects `'clean-light'\|'pitch-dark'\|'retro'\|'fluent'\|'solarized'\|'electric'` | `'minimalist'` is invalid; falls back to `'clean-light'`. |
 | `electric_accent_color` | **MISSING** | **MISSING** | **Read in `FrontendMain` L223; written in `CmsMain` L648 (`update`)** | **P0 Blocker**: Save fails with missing column error unless added manually in remote DB. |
-| `socials` | **MISSING** | `JSONB DEFAULT '{}'` | Stores `card1`–`card4` **plus** `meta_title`, `meta_description`, `favicon_url` | Missing from `schema.sql`; overloaded with SEO & favicon fields. |
+| `socials` | **MISSING** | `JSONB DEFAULT '{}'` | Stores `card1`–`card4` **plus** `meta_title`, `meta_description`, `favicon_url`, `font_family`, and `custom_logos` | Missing from `schema.sql`; overloaded JSONB acts as interim persistence for Settings/Master Logo until dedicated Storage buckets / columns are finalized. |
 | `created_at`, `updated_at` | **MISSING** | `TIMESTAMPTZ NOT NULL` | Not explicitly updated by client (`updated_at` lacks trigger!) | `updated_at` never auto-updates on `UPDATE`. |
 | **RLS** | `FOR ALL USING (true)` (anon + all!) | `FOR SELECT USING (true)` + `FOR ALL TO authenticated USING (true)` | Public read; CMS write | **P0 Security Risk**: `schema.sql` is wide open to public writes; `supabase_setup.sql` allows *any* authenticated user to overwrite *any* profile. |
 
@@ -31,7 +31,7 @@
 | `title` | `TEXT NOT NULL` | `TEXT NOT NULL` | Read/written | Consistent. |
 | `description` | **MISSING** | `TEXT` | Read/written | Missing from `schema.sql`. |
 | `url` | `TEXT NOT NULL` | `TEXT NOT NULL` | Read/written | Consistent. |
-| `icon_name` | `TEXT DEFAULT 'globe'` | `TEXT DEFAULT 'globe'` | Stores preset name **or** up to 100KB base64 image Data URI | Misnamed for custom base64 images. |
+| `icon_name` | `TEXT DEFAULT 'globe'` | `TEXT DEFAULT 'globe'` | Stores built-in key, `'none'`, Master Logo ID (`custom-*`), or legacy base64 Data URI | Reused seamlessly as `MasterLogo.id` reference in Phase 1.7 (migrating legacy base64 images into `profiles.socials.custom_logos`). |
 | `is_active` | `BOOLEAN DEFAULT true` | `BOOLEAN DEFAULT true NOT NULL` | Filtered `.eq('is_active', true)` on public | Consistent. |
 | `featured` | **MISSING** | `BOOLEAN DEFAULT false NOT NULL` | Read/written | Missing from `schema.sql`. |
 | `accent_color` | **MISSING** | `TEXT` | **Never read or written in app** | Dead column in `supabase_setup.sql`. |

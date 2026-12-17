@@ -11,6 +11,8 @@ export default tseslint.config(
       '.output/**',
       'dist/**',
       'coverage/**',
+      '.agents/**',
+      '.claude/**',
     ],
   },
   js.configs.recommended,

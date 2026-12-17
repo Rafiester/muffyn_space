@@ -1,152 +1,263 @@
 <script setup lang="ts">
-import { ref, watch, nextTick } from 'vue';
-import type { LinkItem } from '../../../types/cms';
+import { shallowRef, nextTick, onBeforeUnmount } from 'vue';
+import type { LinkItem, MasterLogo } from '../../../types/cms';
+import AdminLinkEditorItem from '../LinkEditorItem/index.vue';
 
 const props = defineProps<{
   links: LinkItem[];
+  customLogos?: readonly MasterLogo[];
   saving?: boolean;
 }>();
 
 const emit = defineEmits<{
-  (e: 'addLink'): void;
+  (e: 'addLink', id: string): void;
   (e: 'linkChange', index: number, key: keyof LinkItem, value: LinkItem[keyof LinkItem]): void;
   (e: 'deleteLink', index: number): void;
   (e: 'reorderAll', reorderedLinks: LinkItem[]): void;
-  (e: 'saveAll'): void;
+  (e: 'manageLogos'): void;
+  (e: 'notify', message: string, type: 'success' | 'error' | 'warning' | 'info'): void;
 }>();
 
-const draggedIdx = ref<number | null>(null);
-const dragOverIdx = ref<number | null>(null);
-const isDragActive = ref<boolean>(false);
-const hasReordered = ref<boolean>(false);
+type LinkItemInstance = InstanceType<typeof AdminLinkEditorItem>;
 
-watch(() => props.links.length, (newLength, oldLength) => {
-  if (newLength > oldLength) {
-    nextTick(() => {
-      const items = document.querySelectorAll('.link-editor-item-container');
-      if (items.length > 0) {
-        const lastItem = items[items.length - 1];
-        lastItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    });
+const expandedLinkId = shallowRef<string | null>(null);
+const highlightedLinkId = shallowRef<string | null>(null);
+const forceValidation = shallowRef(false);
+const draggedId = shallowRef<string | null>(null);
+const dragOverId = shallowRef<string | null>(null);
+const isReorderMode = shallowRef(false);
+
+const itemRefs = new Map<string, LinkItemInstance>();
+let uniqueSeq = 0;
+let highlightTimer: ReturnType<typeof setTimeout> | null = null;
+
+const setItemRef = (id: string, el: unknown) => {
+  if (el && typeof (el as LinkItemInstance).scrollAndFocus === 'function') {
+    itemRefs.set(id, el as LinkItemInstance);
+  } else {
+    itemRefs.delete(id);
   }
+};
+
+const toggleExpand = (id: string) => {
+  expandedLinkId.value = expandedLinkId.value === id ? null : id;
+};
+
+const toggleReorderMode = () => {
+  isReorderMode.value = !isReorderMode.value;
+  if (isReorderMode.value) {
+    // Collapse expanded editor cleanly without discarding draft values
+    expandedLinkId.value = null;
+  }
+};
+
+const handleAddLink = async () => {
+  isReorderMode.value = false;
+  const newId = `new-${Date.now()}-${++uniqueSeq}`;
+  emit('addLink', newId);
+  expandedLinkId.value = newId;
+  highlightedLinkId.value = newId;
+
+  if (highlightTimer) clearTimeout(highlightTimer);
+  highlightTimer = setTimeout(() => {
+    highlightedLinkId.value = null;
+  }, 2000);
+
+  await nextTick();
+  requestAnimationFrame(() => {
+    itemRefs.get(newId)?.scrollAndFocus('title');
+  });
+};
+
+const focusInvalidLink = async (linkId: string, field: 'title' | 'url') => {
+  isReorderMode.value = false;
+  forceValidation.value = true;
+  expandedLinkId.value = linkId;
+
+  await nextTick();
+  requestAnimationFrame(() => {
+    itemRefs.get(linkId)?.scrollAndFocus(field);
+  });
+};
+
+const clearValidationState = () => {
+  forceValidation.value = false;
+};
+
+defineExpose({
+  focusInvalidLink,
+  clearValidationState,
 });
 
-const handleDragStart = (e: DragEvent, index: number) => {
-  if (!isDragActive.value) {
+const handleMoveLink = (index: number, direction: -1 | 1) => {
+  const targetIndex = index + direction;
+  if (targetIndex < 0 || targetIndex >= props.links.length) return;
+  const reordered = [...props.links];
+  const [moved] = reordered.splice(index, 1);
+  reordered.splice(targetIndex, 0, moved);
+  emit('reorderAll', reordered);
+};
+
+const handleDragStart = (e: DragEvent, id: string) => {
+  if (!isReorderMode.value) {
     e.preventDefault();
     return;
   }
-  draggedIdx.value = index;
+  draggedId.value = id;
   if (e.dataTransfer) {
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', index.toString());
+    e.dataTransfer.setData('text/plain', id);
   }
 };
 
-const handleDragOver = (e: DragEvent, index: number) => {
+const handleDragOver = (e: DragEvent, id: string) => {
   e.preventDefault();
-  if (!isDragActive.value || draggedIdx.value === null || draggedIdx.value === index) return;
-  dragOverIdx.value = index;
+  if (!isReorderMode.value || draggedId.value === null || draggedId.value === id) return;
+  dragOverId.value = id;
 };
 
-const handleDrop = (e: DragEvent, targetIndex: number) => {
+const handleDrop = (e: DragEvent, targetId: string) => {
   e.preventDefault();
-  if (!isDragActive.value || draggedIdx.value === null || draggedIdx.value === targetIndex) {
+  if (!isReorderMode.value || draggedId.value === null || draggedId.value === targetId) {
+    cleanupDrag();
+    return;
+  }
+
+  const fromIdx = props.links.findIndex((l) => l.id === draggedId.value);
+  const toIdx = props.links.findIndex((l) => l.id === targetId);
+  if (fromIdx < 0 || toIdx < 0) {
     cleanupDrag();
     return;
   }
 
   const reordered = [...props.links];
-  const [draggedItem] = reordered.splice(draggedIdx.value, 1);
-  reordered.splice(targetIndex, 0, draggedItem);
+  const [draggedItem] = reordered.splice(fromIdx, 1);
+  reordered.splice(toIdx, 0, draggedItem);
 
   emit('reorderAll', reordered);
-  hasReordered.value = true;
   cleanupDrag();
 };
 
 const cleanupDrag = () => {
-  draggedIdx.value = null;
-  dragOverIdx.value = null;
+  draggedId.value = null;
+  dragOverId.value = null;
 };
 
-const handleSaveClick = async () => {
-  emit('saveAll');
-  hasReordered.value = false;
-};
+onBeforeUnmount(() => {
+  if (highlightTimer) {
+    clearTimeout(highlightTimer);
+  }
+  itemRefs.clear();
+});
 </script>
 
 <template>
-  <div class="bg-[#1e1d23]/80 border border-white/[0.04] p-6 rounded-2xl backdrop-blur-sm">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-      <h2 class="text-xs font-bold uppercase tracking-[0.12em] !text-white/30 flex items-center gap-2">
-        Manage Links ({{ links.length }})
-      </h2>
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
-        <!-- Unified single Reorder toggle button on the left of + Add link -->
+  <div class="space-y-3">
+    <!-- Compact Toolbar -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
+      <div class="flex items-center gap-2.5">
+        <h2 class="cms-section-title">
+          All links
+        </h2>
+        <AdminUiCmsBadge tone="blue" class="cms-tabular">
+          {{ links.length }}
+        </AdminUiCmsBadge>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
         <button
-          @click="isDragActive = !isDragActive"
+          v-if="links.length > 1 || isReorderMode"
+          type="button"
+          :aria-pressed="isReorderMode"
           :class="[
-            'px-3 py-1.5 border rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 w-full sm:w-auto',
-            isDragActive
-              ? 'bg-[#af413c] border-[#af413c] text-white shadow-md shadow-[#af413c]/15'
-              : 'bg-[#af413c]/10 hover:bg-[#af413c]/20 text-[#e8736e] border border-[#af413c]/20 hover:border-[#af413c]/30'
+            'cms-btn w-full sm:w-auto',
+            isReorderMode ? 'cms-btn-pastel-blue' : 'cms-btn-secondary'
           ]"
-          title="Enable card drag and drop reordering"
+          @click="toggleReorderMode"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 9h16.5m-16.5 6.75h16.5" />
           </svg>
-          <span>{{ isDragActive ? 'Reordering' : 'Reorder' }}</span>
-        </button>
-
-        <!-- Save Order option button rendered right next to it if order changed -->
-        <button
-          v-if="hasReordered && isDragActive"
-          @click="handleSaveClick"
-          :disabled="saving"
-          class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-emerald-500/20 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1 w-full sm:w-auto shadow-md shadow-emerald-600/10"
-        >
-          {{ saving ? 'Saving...' : 'Save Order' }}
+          <span>{{ isReorderMode ? 'Done' : 'Reorder links' }}</span>
         </button>
 
         <button
-          @click="emit('addLink')"
-          class="px-3 py-1.5 bg-[#af413c]/10 hover:bg-[#af413c]/20 text-[#e8736e] border border-[#af413c]/20 hover:border-[#af413c]/30 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1 w-full sm:w-auto"
+          type="button"
+          class="cms-btn cms-btn-primary w-full sm:w-auto"
+          @click="handleAddLink"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-3.5 h-3.5">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
           </svg>
-          <span>Add Link</span>
+          <span>Add link</span>
         </button>
       </div>
     </div>
 
-    <div v-if="links.length === 0" class="text-center py-12 border border-dashed border-white/[0.04] rounded-xl text-white/20 text-xs">
-      No links created yet. Click "Add Link" to get started!
+    <div
+      v-if="isReorderMode"
+      class="px-4 py-2.5 rounded-[var(--cms-radius-nav)] bg-[var(--cms-blue-bg)] border border-[var(--cms-blue-border)] text-[13px] leading-[20px] font-normal text-[var(--cms-blue-fg)]"
+    >
+      Drag rows or use the Up / Down controls to reorder links. Unsaved draft edits are preserved.
     </div>
-    <div v-else class="space-y-4">
+
+    <!-- Empty State -->
+    <div
+      v-if="links.length === 0"
+      class="cms-surface-card py-12 px-6 text-center flex flex-col items-center gap-3"
+    >
+      <div class="w-11 h-11 rounded-[var(--cms-radius-nav)] bg-[var(--cms-blue-bg)] border border-[var(--cms-blue-border)] text-[var(--cms-primary)] flex items-center justify-center">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244" />
+        </svg>
+      </div>
+      <div class="space-y-1">
+        <h3 class="cms-card-title">No links yet</h3>
+        <p class="cms-body-text max-w-sm">
+          Add your first link to get started.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="cms-btn cms-btn-primary mt-1"
+        @click="handleAddLink"
+      >
+        Add link
+      </button>
+    </div>
+
+    <!-- Compact Accordion List -->
+    <div v-else class="flex flex-col gap-3">
       <div
         v-for="(link, idx) in links"
         :key="link.id"
-        :draggable="isDragActive"
-        @dragstart="(e) => handleDragStart(e, idx)"
-        @dragover="(e) => handleDragOver(e, idx)"
-        @drop="(e) => handleDrop(e, idx)"
-        @dragend="cleanupDrag"
+        :draggable="isReorderMode"
         :class="[
-          'transition-all duration-200 link-editor-item-container',
-          draggedIdx === idx ? 'opacity-30 scale-[0.98]' : 'opacity-100',
-          dragOverIdx === idx ? 'border-t-2 border-[#af413c]/60 pt-4' : ''
+          'transition-opacity duration-150',
+          draggedId === link.id ? 'opacity-45' : 'opacity-100',
+          dragOverId === link.id ? 'pt-2 border-t-2 border-[var(--cms-primary)]' : ''
         ]"
+        @dragstart="(e) => handleDragStart(e, link.id)"
+        @dragover="(e) => handleDragOver(e, link.id)"
+        @drop="(e) => handleDrop(e, link.id)"
+        @dragend="cleanupDrag"
       >
         <AdminLinkEditorItem
+          :ref="(el) => setItemRef(link.id, el)"
           :link="link"
           :idx="idx"
-          :is-drag-active="isDragActive"
+          :total="links.length"
+          :custom-logos="customLogos || []"
+          :expanded="expandedLinkId === link.id"
+          :is-reorder-mode="isReorderMode"
+          :is-highlighted="highlightedLinkId === link.id"
+          :force-validation="forceValidation"
+          @toggle-expand="toggleExpand"
           @link-change="(index, key, val) => emit('linkChange', index, key, val)"
+          @move-link="handleMoveLink"
           @delete-link="(index) => emit('deleteLink', index)"
+          @manage-logos="emit('manageLogos')"
+          @notify="(msg, type) => emit('notify', msg, type)"
         />
       </div>
     </div>

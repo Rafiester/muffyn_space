@@ -1,119 +1,157 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
+import { shallowRef, ref, computed, nextTick, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
 import type { Subscription } from '@supabase/supabase-js';
+import '../../../assets/css/cms/index.css';
 import { useCmsAuth } from '../../../composables/useCmsAuth';
+import { useCmsTheme } from '../../../composables/useCmsTheme';
 import { useProfileData } from '../../../composables/useProfileData';
-import { normalizeProfile } from '../../../lib/dataNormalizer';
-import { isSafeImageSrc } from '../../../lib/validation';
-import type { AdminTabType, CmsSettings, LinkItem, LoginHistoryEntry, ProfileData, SocialsMap } from '../../../types/cms';
+import { extractSocialCards, normalizeProfile } from '../../../lib/dataNormalizer';
+import {
+  formatLogoDeleteBlockedMessage,
+  getLogoUsageStats,
+  getSocialCardEntries,
+  resolveMasterLogo,
+  SOCIAL_CARD_KEYS,
+} from '../../../lib/logoRegistry';
+import { isSafeImageSrc, validateExternalUrl, validateLinkFields } from '../../../lib/validation';
+import type AdminLinksManager from '../../admin/LinksManager/index.vue';
+import type AdminSocialsEditor from '../../admin/SocialsEditor/index.vue';
+import type {
+  AdminTabType,
+  CmsSettings,
+  LinkItem,
+  LoginHistoryEntry,
+  MasterLogo,
+  ProfileData,
+  SettingsSubTab,
+  SocialCard,
+  SocialsMap,
+  ThemeId,
+} from '../../../types/cms';
+import type { CmsToastMessage } from '../../admin/ui/CmsToast.vue';
 
 const router = useRouter();
 const { mode, supabase, verifySession, signOut } = useCmsAuth();
+const { cmsTheme, initCmsTheme, cleanupDocumentCmsTheme } = useCmsTheme();
 const { loadCmsData: fetchCmsData, saveCmsData } = useProfileData();
 
-const mounted = ref(false);
-const loading = ref(true);
-const saving = ref(false);
-const toast = ref<{ message: string; type: 'success' | 'error' } | null>(null);
-const mobileSidebarOpen = ref(false);
+const mounted = shallowRef(false);
+const loading = shallowRef(true);
+const saving = shallowRef(false);
+const saveError = shallowRef(false);
+const toast = shallowRef<CmsToastMessage | null>(null);
+const mobileSidebarOpen = shallowRef(false);
+const activeTab = shallowRef<AdminTabType>('dashboard');
+const activeSettingsTab = shallowRef<SettingsSubTab>('general');
+const mainScrollRef = useTemplateRef<HTMLElement>('mainScroll');
 
-// Tab State
-const activeTab = ref<AdminTabType>('dashboard');
-
-// Profile State
 const profile = ref<ProfileData>(normalizeProfile(null));
+const links = ref<LinkItem[]>([]);
+const customLogos = ref<MasterLogo[]>([]);
+const profileId = shallowRef<string | null>(null);
+const savedSnapshot = shallowRef('');
+const showDiscardDialog = shallowRef(false);
+const deleteTargetIndex = shallowRef<number | null>(null);
+const linksManagerRef = useTemplateRef<InstanceType<typeof AdminLinksManager>>('linksManager');
+const socialsEditorRef = useTemplateRef<InstanceType<typeof AdminSocialsEditor>>('socialsEditor');
+const loginHistory = ref<LoginHistoryEntry[]>([]);
+
+const isDevLocalMode = Boolean(import.meta.dev && mode.isLocalMode);
+
+const themeDisplayNames: Record<ThemeId, string> = {
+  'clean-light': 'Clean Light',
+  'pitch-dark': 'Pitch Dark',
+  retro: '90s Retro',
+  fluent: 'Fluent Glass',
+  solarized: 'Solarized Dark',
+  electric: 'Electric Border',
+};
+
+const totalLinksCount = computed(() => links.value.length);
+const activeLinksCount = computed(() => links.value.filter((l) => l.is_active !== false).length);
+const inactiveLinksCount = computed(() => links.value.filter((l) => l.is_active === false).length);
+const featuredLinksCount = computed(() => links.value.filter((l) => l.featured).length);
+const configuredSocialsCount = computed(() => extractSocialCards(profile.value.socials).length);
+
+const currentSnapshot = computed(() =>
+  JSON.stringify({ profile: profile.value, links: links.value, customLogos: customLogos.value })
+);
+
+const hasUnsavedChanges = computed(
+  () => Boolean(savedSnapshot.value && currentSnapshot.value !== savedSnapshot.value)
+);
 
 const faviconUrl = computed(() => {
   const candidate = profile.value?.faviconUrl || profile.value?.avatar;
   return candidate && isSafeImageSrc(candidate) ? candidate : '/favicon.ico';
 });
 
+const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#101214' : '#F7F8FA'));
+
 useHead({
-  title: 'CMS Space',
+  title: 'Admin CMS | Muffyn Space',
   htmlAttrs: {
-    style: 'background-color: #1e1d23 !important;'
+    class: 'cms-html',
   },
   bodyAttrs: {
-    style: 'background-color: #1e1d23 !important;'
+    class: 'cms-body',
   },
   meta: [
-    {
-      name: 'theme-color',
-      content: '#1e1d23'
-    },
-    {
-      name: 'robots',
-      content: 'noindex, nofollow'
-    }
+    { name: 'theme-color', content: themeColorMeta },
+    { name: 'robots', content: 'noindex, nofollow' },
   ],
-  link: [
-    { rel: 'icon', type: 'image/x-icon', href: faviconUrl }
-  ]
+  link: [{ rel: 'icon', type: 'image/x-icon', href: faviconUrl }],
 });
-
-// Links State
-const links = ref<LinkItem[]>([]);
-const profileId = ref<string | null>(null);
-
-const totalLinksCount = computed(() => links.value.length);
-const activeLinksCount = computed(() => links.value.filter(l => l.is_active !== false).length);
-
-const currentUserEmail = ref<string | null>(null);
-const loginHistory = ref<LoginHistoryEntry[]>([]);
 
 const formatSessionTimeOnly = (isoString: string) => {
   try {
     const date = new Date(isoString);
-    const hours = String(date.getHours()).padStart(2, '0');
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-    
-    let tz = 'WIB';
-    try {
-      const parts = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(date);
-      const tzPart = parts.find(p => p.type === 'timeZoneName');
-      if (tzPart) {
-        tz = tzPart.value;
-      }
-    } catch (_e) {
-      // Fallback to default timezone label
-    }
-
-    const todayStr = new Date().toDateString();
-    if (date.toDateString() === todayStr) {
-      return `Today at ${hours}.${minutes} ${tz}`;
-    } else {
-      const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-      return `${day}, ${hours}.${minutes} ${tz}`;
-    }
-  } catch (_e) {
+    if (Number.isNaN(date.getTime())) return 'N/A';
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZoneName: 'short',
+    }).format(date);
+  } catch {
     return 'N/A';
   }
 };
 
-// Universal Delete Modal State
-const deleteTargetIndex = ref<number | null>(null);
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
-// Utility to show toasts
-const showToast = (message: string, type: 'success' | 'error') => {
+const showToast = (message: string, type: CmsToastMessage['type']) => {
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+  }
   toast.value = { message, type };
-  setTimeout(() => {
+  const duration = type === 'error' ? 5500 : 3500;
+  toastTimer = setTimeout(() => {
     toast.value = null;
-  }, 3000);
+  }, duration);
+};
+
+const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+  if (hasUnsavedChanges.value) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
 };
 
 let authSubscription: Subscription | null = null;
 
-// Authentication & Initial Load
 onMounted(async () => {
-  if (typeof window !== 'undefined') {
-    const savedHistory = localStorage.getItem('cms-login-history');
-    if (savedHistory) {
-      try {
-        const parsed = JSON.parse(savedHistory);
-        loginHistory.value = Array.isArray(parsed) ? parsed : [];
-      } catch {
-        loginHistory.value = [];
-      }
+  initCmsTheme();
+  window.addEventListener('beforeunload', handleBeforeUnload);
+
+  const savedHistory = localStorage.getItem('cms-login-history');
+  if (savedHistory) {
+    try {
+      const parsed = JSON.parse(savedHistory);
+      loginHistory.value = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      loginHistory.value = [];
     }
   }
 
@@ -122,7 +160,6 @@ onMounted(async () => {
     await handleLogout();
     return;
   }
-  currentUserEmail.value = session.email;
 
   if (!mode.isLocalMode && supabase) {
     const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
@@ -136,7 +173,13 @@ onMounted(async () => {
   const result = await fetchCmsData();
   profile.value = result.profile;
   links.value = result.links;
+  customLogos.value = result.customLogos;
   profileId.value = result.profileId;
+  savedSnapshot.value = JSON.stringify({
+    profile: result.profile,
+    links: result.links,
+    customLogos: result.customLogos,
+  });
 
   if (result.error) {
     showToast(result.error, 'error');
@@ -146,80 +189,224 @@ onMounted(async () => {
   mounted.value = true;
 });
 
-// Handle updates to profile fields
+onBeforeUnmount(() => {
+  cleanupDocumentCmsTheme();
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('beforeunload', handleBeforeUnload);
+  }
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+  }
+  authSubscription?.unsubscribe();
+});
+
 const handleProfileChange = (key: keyof ProfileData, value: ProfileData[keyof ProfileData]) => {
+  saveError.value = false;
   profile.value = {
     ...profile.value,
-    [key]: value
+    [key]: value,
   };
 };
 
-// Handle updates to settings fields (theme & meta & favicon)
-const handleSettingsChange = (
-  key: keyof CmsSettings,
-  value: string
-) => {
+const handleSettingsChange = (key: keyof CmsSettings, value: string) => {
+  saveError.value = false;
   profile.value = {
     ...profile.value,
-    [key]: value
+    [key]: value,
   };
 };
 
-// Handle updates to socials
-const handleSocialChange = (key: string, value: SocialsMap[string]) => {
-  profile.value = {
-    ...profile.value,
-    socials: {
-      ...profile.value.socials,
-      [key]: value
+const handleSocialCardsUpdate = (cards: SocialCard[]) => {
+  saveError.value = false;
+  const nextSocials: SocialsMap = { ...profile.value.socials };
+  for (const key of SOCIAL_CARD_KEYS) {
+    delete nextSocials[key];
+  }
+  cards.slice(0, SOCIAL_CARD_KEYS.length).forEach((card, idx) => {
+    const slotKey = SOCIAL_CARD_KEYS[idx];
+    if (slotKey) {
+      nextSocials[slotKey] = card;
     }
+  });
+  profile.value = {
+    ...profile.value,
+    socials: nextSocials,
   };
 };
 
-// Handle changes to a specific link
+let customLogoSeq = 0;
+
+const handleAddCustomLogo = (payload: { name: string; image: string }) => {
+  saveError.value = false;
+  const id = `custom-${Date.now()}-${++customLogoSeq}-${Math.random().toString(36).slice(2, 5)}`;
+  customLogos.value = [
+    ...customLogos.value,
+    {
+      id,
+      name: payload.name,
+      source: 'custom',
+      image: payload.image,
+    },
+  ];
+};
+
+const handleUpdateCustomLogo = (payload: { id: string; name: string; image: string }) => {
+  saveError.value = false;
+  customLogos.value = customLogos.value.map((item) =>
+    item.id === payload.id
+      ? { ...item, name: payload.name, image: payload.image }
+      : item
+  );
+};
+
+const handleDeleteCustomLogo = (id: string) => {
+  const usage = getLogoUsageStats(id, profile.value.socials, links.value, customLogos.value);
+  if (usage.total > 0) {
+    showToast(formatLogoDeleteBlockedMessage(usage), 'warning');
+    return;
+  }
+  saveError.value = false;
+  customLogos.value = customLogos.value.filter((item) => item.id !== id);
+};
+
 const handleLinkChange = (index: number, key: keyof LinkItem, value: LinkItem[keyof LinkItem]) => {
+  saveError.value = false;
   const updated = [...links.value];
   updated[index] = {
     ...updated[index],
-    [key]: value
+    [key]: value,
   };
   links.value = updated;
 };
 
-// Add a new link
-const addLink = () => {
+const addLink = (customId?: string) => {
+  saveError.value = false;
   const newLink: LinkItem = {
-    id: `new-${Date.now()}`,
-    title: 'New Link Title',
+    id: customId || `new-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: '',
     description: '',
-    url: 'https://',
+    url: '',
     icon: 'globe',
     featured: false,
-    is_active: true
+    is_active: true,
   };
   links.value = [...links.value, newLink];
 };
 
-// Trigger Confirmation Delete
 const triggerDeleteConfirm = (index: number) => {
   deleteTargetIndex.value = index;
 };
 
-// Confirm delete handler
 const executeDeleteLink = () => {
   if (deleteTargetIndex.value !== null) {
+    saveError.value = false;
     links.value = links.value.filter((_, i) => i !== deleteTargetIndex.value);
     deleteTargetIndex.value = null;
   }
 };
 
-// Save changes to database or local state
-const saveAllChanges = async () => {
-  saving.value = true;
-
+const confirmDiscardChanges = () => {
+  if (!savedSnapshot.value) return;
   try {
-    const result = await saveCmsData(profile.value, links.value, profileId.value);
+    const parsed = JSON.parse(savedSnapshot.value) as {
+      profile: ProfileData;
+      links: LinkItem[];
+      customLogos?: MasterLogo[];
+    };
+    saveError.value = false;
+    profile.value = parsed.profile;
+    links.value = parsed.links;
+    customLogos.value = parsed.customLogos || [];
+    socialsEditorRef.value?.clearValidationState();
+    linksManagerRef.value?.clearValidationState();
+    showDiscardDialog.value = false;
+    showToast('Unsaved changes discarded.', 'info');
+  } catch {
+    showDiscardDialog.value = false;
+  }
+};
+
+const saveAllChanges = async () => {
+  saveError.value = false;
+
+  // Validate social platform selections and URLs before publishing
+  const socialEntries = getSocialCardEntries(profile.value.socials);
+  for (let i = 0; i < socialEntries.length; i++) {
+    const [, card] = socialEntries[i];
+    const logoId = (card.logoId || card.icon || '').trim();
+    const logo = resolveMasterLogo(logoId, customLogos.value);
+    if (!logo) {
+      saveError.value = true;
+      activeTab.value = 'socials';
+      await nextTick();
+      await socialsEditorRef.value?.focusInvalidSocial(i, 'platform');
+      showToast(`Social link #${i + 1}: Please select a platform logo.`, 'error');
+      return;
+    }
+    if (!card.url || !card.url.trim()) {
+      saveError.value = true;
+      activeTab.value = 'socials';
+      await nextTick();
+      await socialsEditorRef.value?.focusInvalidSocial(i, 'url');
+      showToast(`${logo.name}: Destination URL is required.`, 'error');
+      return;
+    }
+    const res = validateExternalUrl(card.url);
+    if (!res.valid) {
+      saveError.value = true;
+      activeTab.value = 'socials';
+      await nextTick();
+      await socialsEditorRef.value?.focusInvalidSocial(i, 'url');
+      showToast(`${logo.name}: ${res.reason || 'Invalid destination URL.'}`, 'error');
+      return;
+    }
+  }
+
+  // Validate Electric theme accent color if selected; reveal Settings -> Appearance on failure
+  if (profile.value.active_theme === 'electric') {
+    const hexVal = (profile.value.electricAccentColor || '').trim();
+    if (hexVal && !/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(hexVal)) {
+      saveError.value = true;
+      activeTab.value = 'settings';
+      activeSettingsTab.value = 'appearance';
+      await nextTick();
+      document.getElementById('electric-accent')?.focus();
+      showToast('Enter a valid 3- or 6-digit HEX color for the Electric border accent.', 'error');
+      return;
+    }
+  }
+
+  // Validate links before publishing; auto-expand and focus the first invalid field
+  for (let i = 0; i < links.value.length; i++) {
+    const link = links.value[i];
+    const check = validateLinkFields(link);
+    if (check.firstInvalidField) {
+      saveError.value = true;
+      activeTab.value = 'links';
+      await nextTick();
+      await linksManagerRef.value?.focusInvalidLink(link.id, check.firstInvalidField);
+      showToast(
+        check.titleError
+          ? `Link #${i + 1}: ${check.titleError}`
+          : `Link "${link.title || `#${i + 1}`}": ${check.urlError}`,
+        'error'
+      );
+      return;
+    }
+  }
+
+  socialsEditorRef.value?.clearValidationState();
+  linksManagerRef.value?.clearValidationState();
+  saving.value = true;
+  try {
+    const result = await saveCmsData(
+      profile.value,
+      links.value,
+      profileId.value,
+      customLogos.value
+    );
     if (!result.ok) {
+      saveError.value = true;
       showToast(result.error || 'Failed to save changes.', 'error');
       return;
     }
@@ -227,11 +414,19 @@ const saveAllChanges = async () => {
     if (result.links) {
       links.value = result.links;
     }
+    if (result.customLogos) {
+      customLogos.value = result.customLogos;
+    }
 
+    savedSnapshot.value = JSON.stringify({
+      profile: profile.value,
+      links: links.value,
+      customLogos: customLogos.value,
+    });
     showToast(
       mode.isLocalMode
-        ? 'Offline Changes Saved Successfully!'
-        : 'All CMS Changes Published Successfully!',
+        ? 'Changes saved to local browser storage.'
+        : 'All CMS changes published successfully.',
       'success'
     );
   } finally {
@@ -244,291 +439,478 @@ const handleLogout = async () => {
   await router.push('/th3w3b4dm1n/login');
 };
 
-onBeforeUnmount(() => {
-  authSubscription?.unsubscribe();
-});
+const navigateToTab = (tab: AdminTabType | 'appearance', settingsSection?: SettingsSubTab) => {
+  if (tab === 'appearance') {
+    activeTab.value = 'settings';
+    activeSettingsTab.value = 'appearance';
+  } else {
+    activeTab.value = tab;
+    if (tab === 'settings') {
+      activeSettingsTab.value = settingsSection ?? 'general';
+    }
+  }
+  mobileSidebarOpen.value = false;
+  nextTick(() => {
+    mainScrollRef.value?.scrollTo({ top: 0 });
+  });
+};
 </script>
 
 <template>
-  <div v-if="!mounted || loading" class="min-h-screen bg-[#1e1d23] flex flex-col items-center justify-center gap-4">
-    <div class="w-10 h-10 border-4 border-[#af413c] border-t-transparent rounded-full animate-spin"></div>
-    <p class="text-xs font-bold uppercase tracking-widest text-white/30 animate-pulse">Loading CMS Panel...</p>
-  </div>
-
-  <div v-else class="min-h-screen bg-[#1e1d23] text-slate-100 flex font-sans">
-    <!-- Toast Alert -->
-    <div v-if="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 animate-bounce">
-      <div :class="['px-5 py-3 rounded-xl border text-xs font-bold shadow-2xl flex items-center gap-2', toast.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-rose-500/10 border-rose-500/20 text-rose-400']">
-        <span>{{ toast.message }}</span>
+  <!-- Layout-Matched Loading Skeleton -->
+  <div
+    v-if="!mounted || loading"
+    class="cms-root cms-shell"
+    :data-cms-theme="cmsTheme"
+    aria-busy="true"
+    aria-live="polite"
+  >
+    <span class="sr-only">Loading CMS…</span>
+    <div class="hidden lg:flex w-[240px] h-full bg-[var(--cms-sidebar)] border-r border-[var(--cms-border-subtle)] flex-col p-4 space-y-6">
+      <div class="flex items-center gap-2.5 h-6">
+        <div class="cms-skeleton w-8 h-8 rounded-[6px]" />
+        <div class="cms-skeleton h-4 w-28" />
+      </div>
+      <div class="space-y-2.5 pt-2">
+        <div class="cms-skeleton h-3 w-16" />
+        <div class="cms-skeleton h-9 w-full rounded-[6px]" />
+        <div class="cms-skeleton h-9 w-full rounded-[6px]" />
+        <div class="cms-skeleton h-9 w-full rounded-[6px]" />
       </div>
     </div>
 
-    <!-- Screen-Level Delete Confirmation Modal -->
-    <Teleport to="body">
-      <div v-if="deleteTargetIndex !== null" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <!-- Fluent backdrop -->
-        <div 
-          class="fixed inset-0 bg-[#090a0f]/80 backdrop-blur-sm transition-opacity duration-300"
-          @click="deleteTargetIndex = null"
-        />
+    <div class="cms-workspace">
+      <div class="h-[60px] bg-[var(--cms-header)] border-b border-[var(--cms-border-subtle)] cms-page-px flex items-center justify-between">
+        <div class="cms-skeleton h-4 w-40" />
+        <div class="flex items-center gap-3">
+          <div class="cms-skeleton h-8 w-24" />
+          <div class="cms-skeleton h-8 w-8 rounded-full" />
+        </div>
+      </div>
 
-        <!-- Modal Dialog Card -->
-        <div class="bg-[#1e1d23] border border-white/[0.04] rounded-2xl w-full max-w-sm p-6 shadow-2xl relative z-10 animate-fadeIn text-center">
-          <div class="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-4">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
-              <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.34 9m-4.72 0-.34-9m9.96-3.243a3.003 3.003 0 0 0-3-2.731H12h-1.682a3.003 3.003 0 0 0-3 2.731M19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H8.25A2.25 2.25 0 0 1 6 18.75V14m12-6.875h-12" />
-            </svg>
-          </div>
-          <h3 class="text-base font-bold text-white mb-2">Delete "{{ deleteTargetIndex !== null ? (links[deleteTargetIndex]?.title || 'this item') : '' }}"?</h3>
-          <p class="text-xs text-white/40 mb-6 px-2 leading-relaxed">
-            This item will be permanently removed from your experience portfolio. This action cannot be undone.
-          </p>
-          <div class="flex items-center justify-center gap-3">
-            <button
-              @click="deleteTargetIndex = null"
-              class="px-4 py-2 bg-white/[0.03] border border-white/[0.06] hover:bg-white/[0.06] text-white/70 hover:text-white text-xs font-semibold rounded-xl transition-all min-w-[80px]"
-            >
-              Cancel
-            </button>
-            <button
-              @click="executeDeleteLink"
-              class="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-rose-600/20 transition-all min-w-[80px]"
-            >
-              Delete
-            </button>
+      <div class="cms-main-content cms-scrollbar cms-page-px py-6 space-y-5">
+        <div class="space-y-2 pb-5 border-b border-[var(--cms-border-subtle)]">
+          <div class="cms-skeleton h-7 w-40" />
+          <div class="cms-skeleton h-4 w-72 max-w-full" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div v-for="n in 4" :key="n" class="cms-surface-card p-5 space-y-3">
+            <div class="cms-skeleton h-3.5 w-24" />
+            <div class="cms-skeleton h-8 w-14" />
+            <div class="cms-skeleton h-3 w-32" />
           </div>
         </div>
       </div>
-    </Teleport>
+    </div>
+  </div>
 
-    <!-- Mobile Sidebar Backdrop Overlay -->
-    <div 
-      v-if="mobileSidebarOpen" 
-      @click="mobileSidebarOpen = false" 
-      class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden transition-opacity duration-300"
+  <!-- Application Frame -->
+  <div v-else class="cms-root cms-shell" :data-cms-theme="cmsTheme">
+    <!-- Notification Banner (Atlassian Flag pattern) -->
+    <AdminUiCmsToast :toast="toast" @dismiss="toast = null" />
+
+    <!-- Delete Link Confirmation Dialog -->
+    <AdminUiCmsDialog
+      :open="deleteTargetIndex !== null"
+      :title="`Delete &ldquo;${deleteTargetIndex !== null ? (links[deleteTargetIndex]?.title || 'this link') : ''}&rdquo;?`"
+      description="This link card will be removed from your draft list. Save changes to update your public website."
+      confirm-label="Delete link"
+      cancel-label="Cancel"
+      tone="danger"
+      @confirm="executeDeleteLink"
+      @close="deleteTargetIndex = null"
     />
 
+    <!-- Discard Changes Confirmation Dialog -->
+    <AdminUiCmsDialog
+      :open="showDiscardDialog"
+      title="Discard unsaved changes?"
+      description="All edits made since your last save will be reverted."
+      confirm-label="Discard changes"
+      cancel-label="Cancel"
+      tone="danger"
+      @confirm="confirmDiscardChanges"
+      @close="showDiscardDialog = false"
+    />
+
+    <!-- Mobile Backdrop -->
+    <div
+      v-if="mobileSidebarOpen"
+      class="cms-mobile-only fixed inset-0 z-40 bg-[var(--cms-backdrop)] backdrop-blur-[1px] lg:hidden"
+      aria-hidden="true"
+      @click="mobileSidebarOpen = false"
+    />
+
+    <!-- Persistent 240px Desktop Sidebar / Mobile Drawer -->
     <AdminSidebar
-      :activeTab="activeTab"
-      :mobileOpen="mobileSidebarOpen"
-      :ownerEmail="currentUserEmail"
-      @tabSelect="(tab) => { activeTab = tab; mobileSidebarOpen = false; }"
-      @logout="handleLogout"
+      :active-tab="activeTab"
+      :mobile-open="mobileSidebarOpen"
+      @tab-select="navigateToTab"
       @close="mobileSidebarOpen = false"
     />
 
-    <!-- Main Workspace Frame — responsive layout frame -->
-    <div class="flex-1 flex flex-col min-h-screen lg:pl-[260px] pl-0">
-      <!-- Mobile Header Bar -->
-      <header class="lg:hidden h-[60px] bg-[#1e1d23] border-b border-white/[0.04] px-4 flex items-center justify-between sticky top-0 z-30">
-        <button 
-          @click="mobileSidebarOpen = true"
-          class="p-2 -ml-2 text-white/70 hover:text-white rounded-lg hover:bg-white/[0.04] transition-all"
-          aria-label="Open menu"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-          </svg>
-        </button>
-        <span class="text-xs font-bold text-white/90 tracking-widest uppercase">
-          <span v-if="activeTab === 'dashboard'">Dashboard</span>
-          <span v-else-if="activeTab === 'about'">About me</span>
-          <span v-else-if="activeTab === 'home'">Items</span>
-          <span v-else-if="activeTab === 'settings'">Settings</span>
-        </span>
-        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#c94a44] to-[#8b2e2a] flex items-center justify-center font-bold text-white text-xs select-none">
-          A
-        </div>
-      </header>
+    <!-- Main Workspace Column -->
+    <div class="cms-workspace">
+      <AdminTopbar
+        :active-tab="activeTab"
+        :settings-tab="activeSettingsTab"
+        :mobile-open="mobileSidebarOpen"
+        @toggle-mobile="mobileSidebarOpen = !mobileSidebarOpen"
+        @navigate-settings="navigateToTab('settings', 'general')"
+        @logout="handleLogout"
+      />
 
+      <main ref="mainScroll" class="cms-main-content cms-scrollbar cms-page-px pt-6 pb-6">
+        <!-- DASHBOARD -->
+        <template v-if="activeTab === 'dashboard'">
+          <AdminUiCmsPageHeader
+            title="Dashboard"
+            description="Overview of your public profile, links, and recent CMS sessions."
+          >
+            <template #actions>
+              <button
+                type="button"
+                class="cms-btn cms-btn-secondary"
+                @click="navigateToTab('links')"
+              >
+                Manage links
+              </button>
+              <button
+                type="button"
+                class="cms-btn cms-btn-primary"
+                @click="navigateToTab('profile')"
+              >
+                Edit profile
+              </button>
+            </template>
+          </AdminUiCmsPageHeader>
 
-      <!-- Content Container -->
-      <main class="max-w-full w-full mx-auto px-6 py-10 flex-1 flex flex-col justify-start">
-        <!-- Active Title Block -->
-        <div class="mb-2">
-          <div>
-            <h2 class="text-2xl font-black !text-white tracking-tight">
-              <span v-if="activeTab === 'dashboard'">Dashboard</span>
-              <span v-else-if="activeTab === 'about'">About me</span>
-              <span v-else-if="activeTab === 'home'">Items</span>
-              <span v-else-if="activeTab === 'settings'">Settings</span>
-            </h2>
-            <p class="text-sm !text-slate-400 mt-1">
-              <span v-if="activeTab === 'dashboard'">Welcome to the administration panel.</span>
-              <span v-else-if="activeTab === 'about'">Configure your About me content.</span>
-              <span v-else-if="activeTab === 'home'">Configure your Items content.</span>
-              <span v-else-if="activeTab === 'settings'">Configure your Settings content.</span>
-            </p>
-          </div>
-          <div class="border-b border-slate-900/60 my-3" />
-        </div>
-
-        <!-- Tab Panels -->
-        <!-- Dashboard -->
-        <div v-if="activeTab === 'dashboard'" class="space-y-8 animate-fadeIn w-full py-4">
-          <!-- Welcome SaaS Banner -->
-          <div class="bg-gradient-to-r from-white/[0.02] to-white/[0.01] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden group">
-            <div class="absolute -right-16 -top-16 w-48 h-48 bg-[#af413c]/10 rounded-full blur-[80px] group-hover:bg-[#af413c]/15 transition-all duration-700" />
-            <div class="relative z-10 space-y-2">
-              <h2 class="text-lg font-bold text-white tracking-wide">
-                Welcome back, {{ profile.name || 'Admin' }}!
-              </h2>
-              <p class="text-xs text-white/40 max-w-lg leading-relaxed">
-                Here is a quick snapshot of your personal link-in-bio dashboard content. Manage cards, customize your experience settings, and check public analytics.
-              </p>
-            </div>
-          </div>
-
-          <!-- Fluent KPI Grid -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <!-- Total Cards Indicator Card -->
-            <div class="bg-white/[0.02] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden group hover:border-white/10 transition-all duration-300 shadow-xl">
-              <div class="absolute -right-8 -bottom-8 w-32 h-32 bg-indigo-500/5 rounded-full blur-3xl group-hover:bg-indigo-500/10 transition-all duration-500" />
-              <div class="flex items-center justify-between">
-                <div class="space-y-4">
-                  <span class="text-[10px] font-bold uppercase tracking-widest text-white/30">Total Cards</span>
-                  <div class="text-4xl font-extrabold text-white tracking-tight leading-none">
+          <div class="space-y-5">
+            <!-- Pastel Summary Metrics -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              <!-- Total links (Pastel Blue) -->
+              <div class="cms-surface-card p-5 flex items-start justify-between gap-3">
+                <div>
+                  <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-secondary)]">Total links</div>
+                  <div class="cms-metric-value mt-2">
                     {{ totalLinksCount }}
                   </div>
-                  <p class="text-[10px] text-white/40">
-                    Total links in your profile.
-                  </p>
+                  <div class="cms-supporting-text mt-1">All saved items</div>
                 </div>
-                <div class="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-110 transition-transform duration-300">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+                <div class="w-10 h-10 rounded-[var(--cms-radius-nav)] bg-[var(--cms-blue-bg)] border border-[var(--cms-blue-border)] text-[var(--cms-blue-fg)] flex items-center justify-center shrink-0" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-6 h-6">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244" />
                   </svg>
                 </div>
               </div>
-            </div>
 
-            <!-- Active Cards Indicator Card -->
-            <div class="bg-white/[0.02] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden group hover:border-white/10 transition-all duration-300 shadow-xl">
-              <div class="absolute -right-8 -bottom-8 w-32 h-32 bg-emerald-500/5 rounded-full blur-3xl group-hover:bg-emerald-500/10 transition-all duration-500" />
-              <div class="flex items-center justify-between">
-                <div class="space-y-4">
-                  <span class="text-[10px] font-bold uppercase tracking-widest text-white/30">Active Cards</span>
-                  <div class="text-4xl font-extrabold text-white tracking-tight leading-none flex items-center gap-2">
+              <!-- Active links (Pastel Mint) -->
+              <div class="cms-surface-card p-5 flex items-start justify-between gap-3">
+                <div>
+                  <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-secondary)]">Active links</div>
+                  <div class="cms-metric-value mt-2">
                     {{ activeLinksCount }}
-                    <span class="inline-flex w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
                   </div>
-                  <p class="text-[10px] text-white/40">
-                    Visible links on your public landing page.
-                  </p>
+                  <div class="cms-supporting-text mt-1">Visible on website</div>
                 </div>
-                <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-110 transition-transform duration-300">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+                <div class="w-10 h-10 rounded-[var(--cms-radius-nav)] bg-[var(--cms-mint-bg)] border border-[var(--cms-mint-border)] text-[var(--cms-mint-fg)] flex items-center justify-center shrink-0" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-6 h-6">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                   </svg>
                 </div>
               </div>
-            </div>
-          </div>
 
-          <!-- Recent Login Sessions Table Card (Scrollable) -->
-          <div class="bg-white/[0.02] border border-white/[0.04] p-6 rounded-3xl backdrop-blur-md relative overflow-hidden shadow-xl space-y-4">
-            <div class="absolute -right-16 -bottom-16 w-48 h-48 bg-amber-500/5 rounded-full blur-[80px] pointer-events-none" />
-            <div class="flex items-center justify-between relative z-10">
-              <div>
-                <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-white/30">Recent Login History</h3>
-                <p class="text-[10px] text-white/20 mt-0.5">Scrollable audit log of dashboard sessions.</p>
+              <!-- Featured links (Pastel Peach) -->
+              <div class="cms-surface-card p-5 flex items-start justify-between gap-3">
+                <div>
+                  <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-secondary)]">Featured links</div>
+                  <div class="cms-metric-value mt-2">
+                    {{ featuredLinksCount }}
+                  </div>
+                  <div class="cms-supporting-text mt-1">Highlighted cards</div>
+                </div>
+                <div class="w-10 h-10 rounded-[var(--cms-radius-nav)] bg-[var(--cms-peach-bg)] border border-[var(--cms-peach-border)] text-[var(--cms-peach-fg)] flex items-center justify-center shrink-0" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-6 h-6">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" />
+                  </svg>
+                </div>
               </div>
-              <div class="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4.5 h-4.5">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                </svg>
+
+              <!-- Inactive links (Pastel Lavender) -->
+              <div class="cms-surface-card p-5 flex items-start justify-between gap-3">
+                <div>
+                  <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-secondary)]">Inactive links</div>
+                  <div class="cms-metric-value mt-2">
+                    {{ inactiveLinksCount }}
+                  </div>
+                  <div class="cms-supporting-text mt-1">Hidden drafts</div>
+                </div>
+                <div class="w-10 h-10 rounded-[var(--cms-radius-nav)] bg-[var(--cms-lavender-bg)] border border-[var(--cms-lavender-border)] text-[var(--cms-lavender-fg)] flex items-center justify-center shrink-0" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-6 h-6">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65" />
+                  </svg>
+                </div>
               </div>
             </div>
 
-            <!-- Scrollable Table View Container -->
-            <div class="max-h-[220px] overflow-y-auto pr-1 border border-white/[0.04] rounded-2xl bg-black/10 relative z-10 custom-scrollbar">
-              <table class="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr class="sticky top-0 bg-[#16151a] border-b border-white/[0.04] text-white/40 font-bold uppercase tracking-wider text-[9px]">
-                    <th class="py-2.5 px-4">User Email</th>
-                    <th class="py-2.5 px-4">Role</th>
-                    <th class="py-2.5 px-4 text-right">Logged On</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-white/[0.02]">
-                  <tr 
-                    v-for="(session, idx) in loginHistory" 
-                    :key="idx" 
-                    class="hover:bg-white/[0.01] transition-all"
+            <!-- Profile Snapshot + Recent Sessions (Equal 50:50 Stretch Grid) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+              <!-- Profile Summary -->
+              <section class="cms-surface-card p-6 flex flex-col gap-5 h-full">
+                <div class="flex items-center justify-between gap-2">
+                  <h2 class="cms-card-title">Public profile summary</h2>
+                  <AdminUiCmsBadge tone="lavender">
+                    {{ themeDisplayNames[profile.active_theme || 'clean-light'] }}
+                  </AdminUiCmsBadge>
+                </div>
+
+                <div class="flex items-center gap-3.5">
+                  <div class="w-14 h-14 rounded-full overflow-hidden bg-[var(--cms-surface-subtle)] border border-[var(--cms-border-subtle)] flex items-center justify-center shrink-0">
+                    <img
+                      v-if="profile.avatar && isSafeImageSrc(profile.avatar)"
+                      :src="profile.avatar"
+                      alt="Profile avatar"
+                      width="56"
+                      height="56"
+                      class="w-full h-full object-cover"
+                    />
+                    <span v-else class="text-[16px] font-medium text-[var(--cms-text-secondary)]">
+                      {{ (profile.name || 'M').charAt(0).toUpperCase() }}
+                    </span>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="cms-card-title truncate">
+                      {{ profile.name || 'Untitled profile' }}
+                    </div>
+                    <div class="cms-supporting-text truncate mt-0.5">
+                      {{ profile.title || 'No professional title set' }}
+                    </div>
+                  </div>
+                </div>
+
+                <p class="cms-body-text line-clamp-3">
+                  {{ profile.bio || 'No biography set yet.' }}
+                </p>
+
+                <div class="mt-auto pt-4 border-t border-[var(--cms-border-subtle)] flex flex-wrap items-center justify-between gap-3">
+                  <div class="cms-supporting-text">
+                    <span class="cms-tabular font-medium text-[var(--cms-text-primary)]">{{ configuredSocialsCount }}</span> of 4 social links active
+                  </div>
+                  <button
+                    type="button"
+                    class="cms-btn cms-btn-link !text-[13px]"
+                    @click="navigateToTab('settings', 'appearance')"
                   >
-                    <td class="py-3 px-4 text-white/70 font-medium">
-                      <span class="truncate max-w-[150px] sm:max-w-xs block">{{ session.email }}</span>
-                    </td>
-                    <td class="py-3 px-4">
-                      <span 
-                        :class="[
-                          'px-2 py-0.5 rounded-md font-bold text-[9px] uppercase tracking-wider',
-                          session.role === 'Super Admin' ? 'bg-[#af413c]/10 text-[#e8736e] border border-[#af413c]/20' : 'bg-slate-500/10 text-slate-400 border border-slate-500/20'
-                        ]"
+                    Change theme
+                  </button>
+                </div>
+              </section>
+
+              <!-- Recent Sign-in Sessions -->
+              <section class="cms-surface-card p-6 flex flex-col gap-4 h-full">
+                <div>
+                  <h2 class="cms-card-title">Recent sign-in sessions</h2>
+                  <p class="cms-supporting-text mt-0.5">
+                    Local browser log of recent CMS sign-in events.
+                  </p>
+                </div>
+
+                <div
+                  v-if="loginHistory.length === 0"
+                  class="flex-1 py-8 px-5 rounded-[var(--cms-radius-nav)] bg-[var(--cms-canvas)] border border-[var(--cms-border-subtle)] flex flex-col items-center justify-center text-center space-y-1"
+                >
+                  <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-primary)]">
+                    No sign-in history recorded
+                  </div>
+                  <p class="cms-supporting-text">
+                    Recent sign-in entries for this browser will appear here.
+                  </p>
+                </div>
+
+                <div v-else class="flex-1 border border-[var(--cms-border-subtle)] rounded-[var(--cms-radius-nav)] overflow-x-auto cms-scrollbar">
+                  <table class="w-full text-left border-collapse">
+                    <thead>
+                      <tr class="bg-[var(--cms-canvas)] border-b border-[var(--cms-border-subtle)] text-[12px] leading-[16px] text-[var(--cms-text-secondary)] font-medium">
+                        <th class="py-2.5 px-3.5">Account</th>
+                        <th class="py-2.5 px-3.5 whitespace-nowrap">Access</th>
+                        <th class="py-2.5 px-3.5 text-right whitespace-nowrap">Signed in</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[var(--cms-border-subtle)] text-[13px] leading-[20px]">
+                      <tr
+                        v-for="(session, idx) in loginHistory"
+                        :key="idx"
+                        class="hover:bg-[var(--cms-canvas)] transition-colors"
                       >
-                        {{ session.role }}
-                      </span>
-                    </td>
-                    <td class="py-3 px-4 text-right text-white/40 font-mono text-[10px]">
-                      {{ formatSessionTimeOnly(session.timestamp) }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                        <td class="py-2.5 px-3.5 font-normal text-[var(--cms-text-primary)] break-words">
+                          {{ session.email }}
+                        </td>
+                        <td class="py-2.5 px-3.5 whitespace-nowrap">
+                          <AdminUiCmsBadge tone="blue">
+                            {{ session.role }}
+                          </AdminUiCmsBadge>
+                        </td>
+                        <td class="py-2.5 px-3.5 text-right cms-tabular font-light text-[var(--cms-text-secondary)] whitespace-nowrap">
+                          {{ formatSessionTimeOnly(session.timestamp) }}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
             </div>
           </div>
-        </div>
+        </template>
 
-        <!-- About -->
-        <div v-else-if="activeTab === 'about'" class="space-y-6 animate-fadeIn">
-          <AdminProfileEditor 
-            :profile="profile" 
-            @change="handleProfileChange" 
-          />
-          <AdminSocialsEditor 
-            :socials="profile.socials" 
-            @change="handleSocialChange" 
-          />
-        </div>
+        <!-- PROFILE -->
+        <template v-else-if="activeTab === 'profile'">
+          <AdminUiCmsPageHeader
+            title="Profile"
+            description="Edit your public image, display name, title, and biography."
+          >
+            <template v-if="hasUnsavedChanges" #badge>
+              <AdminUiCmsBadge tone="yellow" dot>Unsaved changes</AdminUiCmsBadge>
+            </template>
+          </AdminUiCmsPageHeader>
 
-        <!-- Items -->
-        <div v-else-if="activeTab === 'home'" class="animate-fadeIn">
+          <AdminProfileEditor
+            :profile="profile"
+            @change="handleProfileChange"
+            @notify="showToast"
+          />
+        </template>
+
+        <!-- SOCIAL LINKS -->
+        <template v-else-if="activeTab === 'socials'">
+          <AdminUiCmsPageHeader
+            title="Social links"
+            description="Manage the social links displayed on your public profile."
+          >
+            <template v-if="hasUnsavedChanges" #badge>
+              <AdminUiCmsBadge tone="yellow" dot>Unsaved changes</AdminUiCmsBadge>
+            </template>
+          </AdminUiCmsPageHeader>
+
+          <AdminSocialsEditor
+            ref="socialsEditor"
+            :socials="profile.socials"
+            :custom-logos="customLogos"
+            @update-cards="handleSocialCardsUpdate"
+          />
+        </template>
+
+        <!-- LINKS -->
+        <template v-else-if="activeTab === 'links'">
+          <AdminUiCmsPageHeader
+            title="Links"
+            description="Add, organize, highlight, and publish cards on your link-in-bio page."
+          >
+            <template v-if="hasUnsavedChanges" #badge>
+              <AdminUiCmsBadge tone="yellow" dot>Unsaved changes</AdminUiCmsBadge>
+            </template>
+          </AdminUiCmsPageHeader>
+
           <AdminLinksManager
+            ref="linksManager"
             :links="links"
+            :custom-logos="customLogos"
             :saving="saving"
-            @addLink="addLink"
-            @linkChange="handleLinkChange"
-            @deleteLink="triggerDeleteConfirm"
-            @reorderAll="(reordered) => links = reordered"
-            @saveAll="saveAllChanges"
+            @add-link="addLink"
+            @link-change="handleLinkChange"
+            @delete-link="triggerDeleteConfirm"
+            @reorder-all="(reordered) => { saveError = false; links = reordered; }"
+            @manage-logos="navigateToTab('settings', 'master-logo')"
+            @notify="showToast"
           />
-        </div>
+        </template>
 
-        <!-- Settings -->
-        <div v-else-if="activeTab === 'settings'" class="animate-fadeIn">
-          <AdminSettingsEditor 
+        <!-- SETTINGS (General + Appearance Tabs) -->
+        <template v-else-if="activeTab === 'settings'">
+          <AdminUiCmsPageHeader
+            title="Settings"
+            description="Manage your website preferences, search metadata, and appearance."
+          >
+            <template v-if="hasUnsavedChanges" #badge>
+              <AdminUiCmsBadge tone="yellow" dot>Unsaved changes</AdminUiCmsBadge>
+            </template>
+          </AdminUiCmsPageHeader>
+
+          <AdminSettingsEditor
+            :active-tab="activeSettingsTab"
+            :custom-logos="customLogos"
+            :socials="profile.socials"
+            :links="links"
             :settings="{
               active_theme: profile.active_theme || 'clean-light',
+              fontFamily: profile.fontFamily || 'default',
               meta_title: profile.meta_title,
               meta_description: profile.meta_description,
               electricAccentColor: profile.electricAccentColor,
               faviconUrl: profile.faviconUrl
-            }" 
-            @change="handleSettingsChange" 
+            }"
+            @tab-change="(tab) => { activeSettingsTab = tab; }"
+            @change="handleSettingsChange"
+            @add-logo="handleAddCustomLogo"
+            @update-logo="handleUpdateCustomLogo"
+            @delete-logo="handleDeleteCustomLogo"
+            @notify="showToast"
           />
+        </template>
+      </main>
+
+      <!-- Global Persistent Save Action Bar (Dedicated Row 3 in Workspace Grid) -->
+      <footer
+        v-if="activeTab !== 'dashboard'"
+        class="cms-save-bar cms-page-px flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0"
+        aria-label="Save changes"
+      >
+        <div :class="['cms-supporting-text', saveError ? '!text-[var(--cms-rose-fg)] font-normal' : '']">
+          <template v-if="saving">
+            Saving changes…
+          </template>
+          <template v-else-if="saveError">
+            Changes could not be saved.
+          </template>
+          <template v-else-if="hasUnsavedChanges">
+            You have unsaved draft changes. Save to publish them{{ isDevLocalMode ? ' locally' : '' }}.
+          </template>
+          <template v-else>
+            All changes are saved.
+          </template>
         </div>
 
-        <!-- Unified Bottom Save Changes Button -->
-        <div v-if="activeTab !== 'dashboard'" class="mt-4 pt-4 border-t border-white/[0.04] flex justify-end pr-6">
+        <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
           <button
-            @click="saveAllChanges"
+            v-if="hasUnsavedChanges"
+            type="button"
             :disabled="saving"
-            class="px-6 py-2.5 bg-[#af413c] hover:bg-[#c94a44] disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-[#af413c]/10 min-w-[140px]"
+            class="cms-btn cms-btn-secondary w-full sm:w-auto"
+            @click="showDiscardDialog = true"
           >
-            {{ saving ? 'Saving Changes...' : 'Save Changes' }}
+            Discard changes
+          </button>
+          <button
+            type="button"
+            :disabled="saving"
+            class="cms-btn cms-btn-primary w-full sm:w-auto min-w-[140px] sm:h-10"
+            @click="saveAllChanges"
+          >
+            <svg
+              v-if="saving"
+              class="animate-spin h-4 w-4 text-[var(--cms-primary-fg)]"
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+            </svg>
+            <span>{{ saving ? 'Saving…' : 'Save changes' }}</span>
           </button>
         </div>
-      </main>
+      </footer>
     </div>
   </div>
 </template>

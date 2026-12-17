@@ -1,0 +1,179 @@
+/* Muffyn Space CMS — Independent Light & Dark Pastel Design Tokens */
+.cms-root,
+.cms-root[data-cms-theme="light"] {
+  color-scheme: light;
+
+  /* Primary Typography: Poppins with Native System Fallbacks */
+  --cms-font-sans: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, "Helvetica Neue", Arial, sans-serif;
+
+  /* Neutral Palette (Light) */
+  --cms-canvas: #F7F8FA;
+  --cms-sidebar: #FFFFFF;
+  --cms-header: #FFFFFF;
+  --cms-surface: #FFFFFF;
+  --cms-surface-elevated: #FFFFFF;
+  --cms-surface-subtle: #F1F2F4;
+  --cms-surface-hovered: #F1F2F4;
+  --cms-surface-pressed: #DCDFE4;
+  --cms-border-subtle: #DCDFE4;
+  --cms-border-default: #B3B9C4;
+  --cms-text-primary: #172B4D;
+  --cms-text-secondary: #44546F;
+  --cms-text-subtle: #55637A;
+
+  /* Primary Interaction (Light) */
+  --cms-primary: #0C66E4;
+  --cms-primary-hover: #0055CC;
+  --cms-primary-hovered: #0055CC;
+  --cms-primary-pressed: #09326C;
+  --cms-primary-fg: #FFFFFF;
+  --cms-primary-subtle: #E9F2FF;
+  --cms-primary-subtle-hovered: #CCE0FF;
+  --cms-focus: #0C66E4;
+  --cms-focus-ring-soft: rgba(12, 102, 228, 0.2);
+
+  /* Visit Space Pastel Action (Light) */
+  --cms-visit-bg: #E9F2FF;
+  --cms-visit-fg: #0055CC;
+  --cms-visit-hover: #CCE0FF;
+
+  /* Pastel Accents (Light — WCAG AA Pairs) */
+  --cms-blue-bg: #E9F2FF;
+  --cms-blue-fg: #0055CC;
+  --cms-blue-border: #CCE0FF;
+
+  --cms-lavender-bg: #F3F0FF;
+  --cms-lavender-fg: #5E4DB2;
+  --cms-lavender-border: #DFD8FD;
+
+  --cms-mint-bg: #DCFFF1;
+  --cms-mint-fg: #216E4E;
+  --cms-mint-border: #BAF3DB;
+  --cms-switch-active: #216E4E;
+
+  --cms-peach-bg: #FFF0E5;
+  --cms-peach-fg: #A54800;
+  --cms-peach-border: #FEDEC8;
+  --cms-switch-featured: #A54800;
+
+  --cms-yellow-bg: #FFF7D6;
+  --cms-yellow-fg: #7F5F01;
+  --cms-yellow-border: #F5E09B;
+
+  --cms-rose-bg: #FFECEB;
+  --cms-rose-fg: #AE2E24;
+  --cms-rose-border: #FFD5D2;
+  --cms-rose-hover: #FFD5D2;
+  --cms-danger: #C9372C;
+  --cms-danger-hovered: #AE2E24;
+  --cms-danger-fg: #FFFFFF;
+
+  --cms-cyan-bg: #E3FAFC;
+  --cms-cyan-fg: #206A83;
+  --cms-cyan-border: #C6EDFB;
+
+  /* Overlays, Tooltips & Skeletons (Light) */
+  --cms-tooltip-bg: #172B4D;
+  --cms-tooltip-fg: #FFFFFF;
+  --cms-backdrop: rgba(9, 30, 66, 0.45);
+  --cms-skeleton-from: #F1F2F4;
+  --cms-skeleton-mid: #E7E9EE;
+  --cms-code-bg: rgba(255, 255, 255, 0.85);
+
+  /* Geometry & Elevation */
+  --cms-radius-badge: 6px;
+  --cms-radius-control: 6px;
+  --cms-radius-nav: 6px;
+  --cms-radius-dropdown: 8px;
+  --cms-radius-card: 12px;
+  --cms-radius-modal: 12px;
+  --cms-shadow-card: 0 1px 2px rgba(9, 30, 66, 0.06);
+  --cms-shadow-dropdown: 0 4px 12px rgba(9, 30, 66, 0.12), 0 0 1px rgba(9, 30, 66, 0.16);
+  --cms-shadow-overlay: 0 8px 24px -4px rgba(9, 30, 66, 0.14), 0 0 1px rgba(9, 30, 66, 0.18);
+  --cms-shadow-modal: 0 16px 32px -8px rgba(9, 30, 66, 0.2), 0 0 1px rgba(9, 30, 66, 0.24);
+}
+
+/* Dark Slate CMS Mode (Atlassian-Inspired, Muted Pastel Accents) */
+.cms-root[data-cms-theme="dark"] {
+  color-scheme: dark;
+
+  /* Neutral Palette (Dark) */
+  --cms-canvas: #101214;
+  --cms-sidebar: #161A1D;
+  --cms-header: #161A1D;
+  --cms-surface: #1D2125;
+  --cms-surface-elevated: #22272B;
+  --cms-surface-subtle: #22272B;
+  --cms-surface-hovered: #2C333A;
+  --cms-surface-pressed: #38414A;
+  --cms-border-subtle: #2C333A;
+  --cms-border-default: #454F59;
+  --cms-text-primary: #E6EDF5;
+  --cms-text-secondary: #B6C2CF;
+  --cms-text-subtle: #9FADBC;
+
+  /* Primary Interaction (Dark) */
+  --cms-primary: #579DFF;
+  --cms-primary-hover: #85B8FF;
+  --cms-primary-hovered: #85B8FF;
+  --cms-primary-pressed: #388BFF;
+  --cms-primary-fg: #092957;
+  --cms-primary-subtle: #1C2B41;
+  --cms-primary-subtle-hovered: #243854;
+  --cms-focus: #85B8FF;
+  --cms-focus-ring-soft: rgba(133, 184, 255, 0.28);
+
+  /* Visit Space Pastel Action (Dark) */
+  --cms-visit-bg: #1C2B41;
+  --cms-visit-fg: #85B8FF;
+  --cms-visit-hover: #243854;
+
+  /* Muted Dark Pastel Accents */
+  --cms-blue-bg: #1C2B41;
+  --cms-blue-fg: #85B8FF;
+  --cms-blue-border: #284063;
+
+  --cms-lavender-bg: #2B273F;
+  --cms-lavender-fg: #B8ACF6;
+  --cms-lavender-border: #423B63;
+
+  --cms-mint-bg: #164B35;
+  --cms-mint-fg: #7EE2B8;
+  --cms-mint-border: #216E4E;
+  --cms-switch-active: #216E4E;
+
+  --cms-peach-bg: #43290F;
+  --cms-peach-fg: #FEC195;
+  --cms-peach-border: #6E4318;
+  --cms-switch-featured: #B65C02;
+
+  --cms-yellow-bg: #352C0F;
+  --cms-yellow-fg: #F5CD47;
+  --cms-yellow-border: #5C4B16;
+
+  --cms-rose-bg: #42221F;
+  --cms-rose-fg: #FD9891;
+  --cms-rose-border: #6B3430;
+  --cms-rose-hover: #562A26;
+  --cms-danger: #C9372C;
+  --cms-danger-hovered: #AE2E24;
+  --cms-danger-fg: #FFFFFF;
+
+  --cms-cyan-bg: #164555;
+  --cms-cyan-fg: #9DD9EE;
+  --cms-cyan-border: #206A83;
+
+  /* Overlays, Tooltips & Skeletons (Dark) */
+  --cms-tooltip-bg: #E6EDF5;
+  --cms-tooltip-fg: #101214;
+  --cms-backdrop: rgba(0, 0, 0, 0.65);
+  --cms-skeleton-from: #1D2125;
+  --cms-skeleton-mid: #2C333A;
+  --cms-code-bg: rgba(16, 18, 20, 0.55);
+
+  /* Elevation (Dark) */
+  --cms-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --cms-shadow-dropdown: 0 8px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px #2C333A;
+  --cms-shadow-overlay: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px #2C333A;
+  --cms-shadow-modal: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 0 1px #2C333A;
+}

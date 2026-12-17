@@ -15,9 +15,37 @@ export const ALLOWED_THEMES: readonly ThemeId[] = [
   'electric',
 ] as const;
 
+export type PublicFontId =
+  | 'default'
+  | 'poppins'
+  | 'plus-jakarta-sans'
+  | 'dm-sans'
+  | 'space-grotesk'
+  | 'lora';
+
+export const ALLOWED_PUBLIC_FONTS: readonly PublicFontId[] = [
+  'default',
+  'poppins',
+  'plus-jakarta-sans',
+  'dm-sans',
+  'space-grotesk',
+  'lora',
+] as const;
+
+export type LogoSource = 'builtin' | 'custom';
+
+export interface MasterLogo {
+  id: string;
+  name: string;
+  source: LogoSource;
+  image?: string;
+  iconKey?: string;
+}
+
 export interface SocialCard {
   url: string;
   icon: string;
+  logoId?: string;
 }
 
 export interface SocialsMap {
@@ -28,7 +56,9 @@ export interface SocialsMap {
   meta_title?: string | null;
   meta_description?: string | null;
   favicon_url?: string | null;
-  [key: string]: SocialCard | string | null | undefined;
+  font_family?: string | null;
+  custom_logos?: MasterLogo[] | null;
+  [key: string]: SocialCard | MasterLogo[] | string | null | undefined;
 }
 
 export interface ProfileData {
@@ -37,6 +67,7 @@ export interface ProfileData {
   bio: string;
   avatar: string;
   active_theme?: ThemeId;
+  fontFamily?: PublicFontId;
   meta_title?: string;
   meta_description?: string;
   electricAccentColor?: string;
@@ -46,6 +77,7 @@ export interface ProfileData {
 
 export interface CmsSettings {
   active_theme: ThemeId;
+  fontFamily?: PublicFontId;
   meta_title?: string;
   meta_description?: string;
   electricAccentColor?: string;
@@ -68,4 +100,11 @@ export interface LoginHistoryEntry {
   timestamp: string;
 }
 
-export type AdminTabType = 'dashboard' | 'home' | 'about' | 'settings';
+export type AdminTabType =
+  | 'dashboard'
+  | 'profile'
+  | 'socials'
+  | 'links'
+  | 'settings';
+
+export type SettingsSubTab = 'general' | 'appearance' | 'master-logo';

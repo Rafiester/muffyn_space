@@ -1,7 +1,7 @@
 # Current State Handoff (`CURRENT_STATE.md`)
 
-**Phase**: Phase 0.4 — Supabase Keep Alive GitHub Actions Workflow (**Implemented Locally**)
-**Next Stage**: Owner-directed design exploration & component-by-component development (Phase 1), plus remote Supabase migration/provisioning and GitHub Actions secret configuration.
+**Phase**: Phase 1.7 — Unified Master Logo Integration Across Social Links and Links Manager (**Implemented, Pending Visual Review & Commit**)
+**Next Stage**: Owner visual inspection of the refined CMS (Phase 1.0–1.7 including unified Master Logo across Social links and Links Manager, `Used by` tracking & safe deletion guard, `No icon` option, public font selector, persistent bottom save bar, light/dark mode) & custom 404 page, optional Git commit, and owner-directed public website design exploration.
 
 ---
 
@@ -29,7 +29,7 @@
 
 - Public page (`/`) renders `ProfileHeader`, `LinkCard` list, `ProfileFooter`, and `ThemeToggle` across 6 CSS themes (`clean-light`, `pitch-dark`, `retro`, `fluent`, `solarized`, `electric`) from `data/mockData.json` + `localStorage` or Supabase.
 - Admin login (`/th3w3b4dm1n/login`) and route middleware (`middleware/auth.ts`) protect `/th3w3b4dm1n` at client/SSR route check level.
-- CMS dashboard (`/th3w3b4dm1n`) implements 4 tabs (`dashboard`, `about`, `home`, `settings`) with local persistence and Supabase CRUD code paths (`UserManager` removed in Phase 0.2).
+- **Admin CMS (`/th3w3b4dm1n`) & Custom Error Page (`error.vue`)**: Refined through Phase 1.7 with an Atlassian-inspired light/dark pastel token system (`assets/css/cms/`, `composables/useCmsTheme.ts`, persisted in `muffyn-cms-theme`), self-hosted Poppins (`300`/`400`/`500`/`600`), locked `100dvh` grid shell (`.cms-shell` / `.cms-workspace` with persistent `240px` desktop sidebar, `60px` header, scrollable `<main>`, and persistent global bottom `Save changes` bar), full-width Profile inputs, equal 50:50 Dashboard cards, compact dynamic Social links inline rows (max 4), consolidated `Settings` with `General`, `Appearance` (6 themes + Electric accent + public `Font family` selector across 5 Latin WOFF2 fonts + `default`), and `Master Logo` (single unified registry `lib/logoRegistry.ts` across Social links, Links Manager, `ProfileHeader`, and `LinkCard`, 8 built-in protected icons, `Used by` distribution counter, reference-safe deletion guard, legacy inline image deduplication), compact single-open accordion Links manager (`No icon` `'none'` option + contextual link to Master Logo without discarding drafts), and a minimal pastel 404 page (`error.vue`).
 - **Installed AI Skills (Phase 0.3)**: 7 skills configured in `.agents/skills/` (`.claude/skills/` junctions, `skills-lock.json`); `tailwind-patterns` is not yet installed. See [SKILL_WORKFLOW.md](SKILL_WORKFLOW.md) for task-specific skill selection and Nuxt 3 / Tailwind 3 compatibility rules.
 
 ## 4. Remaining Deployment Prerequisites (Before Public Launch)

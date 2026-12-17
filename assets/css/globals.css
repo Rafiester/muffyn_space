@@ -152,3 +152,19 @@ h1, h2, h3, h4, h5, h6 {
   background-image: radial-gradient(rgba(0, 0, 0, 0.15) 1.5px, transparent 1.5px);
   background-size: 20px 20px;
 }
+
+/* Public Website Custom Font Override (isolated to .public-space & html[data-custom-font]) */
+html[data-custom-font] {
+  --font-family-title: var(--public-font-family);
+  --font-family-body: var(--public-font-family);
+}
+
+.public-space[data-custom-font] h1,
+.public-space[data-custom-font] h2,
+.public-space[data-custom-font] h3,
+.public-space[data-custom-font] p,
+.public-space[data-custom-font] a,
+.public-space[data-custom-font] button,
+.public-space[data-custom-font] span {
+  font-family: var(--public-font-family);
+}
