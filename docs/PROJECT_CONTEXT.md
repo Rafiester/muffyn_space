@@ -45,4 +45,4 @@ Per Phase 0 constraints, naming inconsistencies are documented below without per
 
 ## 4. Long-Term Customization Objectives (Pending Owner Direction)
 
-- Future owner-directed enhancements may include unifying the visual identity, expanding customizable theme tokens (colors, fonts, backgrounds, gradients, button/border variants, layout variants, per-link appearance), hardening Supabase security/RLS for production, and extracting clean composables/components without over-engineering.
+- Future owner-directed enhancements may include unifying the visual identity, expanding customizable theme tokens (colors, fonts, backgrounds, gradients, button/border variants, layout variants, per-link appearance), hardening Supabase security/RLS for production, and extracting clean composables/components without over-engineering. See [DESIGN.md](../DESIGN.md) for product/customization principles and [SKILL_WORKFLOW.md](SKILL_WORKFLOW.md) for the AI skill selection workflow.

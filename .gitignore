@@ -43,3 +43,7 @@ AI.md
 .nuxt
 .output
 dist
+
+# Local AI skill installations
+/.agents/skills/
+/.claude/skills/

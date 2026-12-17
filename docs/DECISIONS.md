@@ -16,6 +16,7 @@
 | DEC-06 | `docs/AI.md`, `docs/schema.sql`, `docs/supabase_setup.sql`, `data/mockData.json`, and lockfile are preserved pending future phase reconciliation. | Phase 0 Cleanup (§14.3) |
 | DEC-07 | **Minimal Dependency Policy**: Keep Muffyn Space lightweight (prefer native browser/Vue/Nuxt APIs; avoid Playwright/Vitest/heavy toolchains unless explicitly approved). Redundant `@nuxtjs/supabase`, `@nuxtjs/tailwindcss`, and `vite` direct entries removed in Phase 0.1; only `vue-tsc` and minimal ESLint 9 packages added. | Phase 0.1 Revised Owner Brief |
 | DEC-08 | **Single-Profile & Single-Owner Architecture**: Exactly 1 profile (`NUXT_PUBLIC_PUBLIC_PROFILE_ID`) and 1 authorized Supabase Auth owner (`NUXT_PUBLIC_OWNER_USER_ID`); public signup and multi-user role management removed; `npm run dev` defaults to isolated local mode without Supabase. | Phase 0.2 Confirmed Owner Decisions |
+| DEC-09 | **AI Skill Workflow & Conflict Precedence**: 7 project skills integrated in `.agents/skills/` (`tailwind-patterns` currently missing); agents use task-specific selection, progressive loading, and strict precedence (Owner -> Approved Decisions -> Nuxt 3/Tailwind 3/Minimal Deps -> `DESIGN.md` -> Skills) per `docs/SKILL_WORKFLOW.md`. | Phase 0.3 Owner Brief |
 
 ---
 

@@ -65,6 +65,10 @@
 - Avoid permanent browser automation infrastructure unless explicitly requested.
 - Do not introduce unnecessary enterprise-level architecture into this personal project.
 
-## 8. Future Skill Integration
+## 8. AI Skills & Context-Efficient Workflow
 
-- When the owner installs Antigravity/Claude skills after the technical foundation phases, read only the relevant skill instructions for the active task and apply them within the owner's requested component scope—never override documented project decisions in `docs/DECISIONS.md` without owner approval.
+- **Installed Skills**: 7 project skills in `.agents/skills/` (`.claude/skills/` junctions, tracked in `skills-lock.json`): `frontend-design`, `design-taste-frontend`, `ui-ux-pro-max`, `web-design-guidelines`, `vue-best-practices`, `nuxt`, and `supabase-postgres-best-practices` (`tailwind-patterns` is not yet installed).
+- **Task-Specific Selection & Context Efficiency**: Load only 1–2 relevant skills per task using the selection matrix in [docs/SKILL_WORKFLOW.md](docs/SKILL_WORKFLOW.md). Read references progressively, use [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md) to locate files, and avoid repeating unchanged doc reads or full-repo scans.
+- **Conflict Resolution Order**: (1) Explicit owner instructions -> (2) Owner-approved references & [docs/DECISIONS.md](docs/DECISIONS.md) -> (3) Nuxt 3 / Vue 3 / Tailwind 3 & minimal dependency constraints -> (4) [DESIGN.md](DESIGN.md) -> (5) Specialized skill guidance -> (6) General AI recommendations. Never let third-party skills add dependencies, migrate to Nuxt 4/5 or Tailwind 4, run `design-taste-frontend` standalone kits/hooks, or commit/deploy automatically.
+- **Design, Themes & Customization**: Follow the Anti-AI-Slop and product principles in [DESIGN.md](DESIGN.md), preserve all 6 existing themes unless directed otherwise, and evaluate CMS-configurable properties for new UI work without hardcoding duplicate data.
+- **Standard Component Workflow**: Understand -> Locate -> Select Skills -> Implement -> Validate (proportionately) -> Document -> Report (concise Bahasa Indonesia) -> Stop and wait for owner direction. See [docs/SKILL_WORKFLOW.md](docs/SKILL_WORKFLOW.md).

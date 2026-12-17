@@ -1,7 +1,7 @@
 # Component Status Inventory (`COMPONENT_STATUS.md`)
 
 > Living inventory of every active component in `components/` after Phase 0 cleanup.
-> All redesign statuses remain `Awaiting owner direction` until the owner specifies component-level visual or functional changes.
+> All redesign statuses remain `Awaiting owner direction` until the owner specifies component-level visual or functional changes. Follow [SKILL_WORKFLOW.md](SKILL_WORKFLOW.md) and [DESIGN.md](../DESIGN.md) when modifying components.
 
 ---
 

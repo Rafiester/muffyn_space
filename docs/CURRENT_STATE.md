@@ -1,7 +1,7 @@
 # Current State Handoff (`CURRENT_STATE.md`)
 
-**Phase**: Phase 0.2 — Single-Owner Authentication, Database Security & Local Foundation (**Complete**)
-**Next Stage**: Owner UI/CMS customization locally, followed by remote Supabase migration & provisioning before public deployment.
+**Phase**: Phase 0.3 — AI Skills Integration, Context Optimization & Owner-Driven Workflow (**Complete**)
+**Next Stage**: Owner-directed design exploration & component-by-component development (Phase 1), plus remote Supabase migration/provisioning before public launch.
 
 ---
 
@@ -29,7 +29,8 @@
 
 - Public page (`/`) renders `ProfileHeader`, `LinkCard` list, `ProfileFooter`, and `ThemeToggle` across 6 CSS themes (`clean-light`, `pitch-dark`, `retro`, `fluent`, `solarized`, `electric`) from `data/mockData.json` + `localStorage` or Supabase.
 - Admin login (`/th3w3b4dm1n/login`) and route middleware (`middleware/auth.ts`) protect `/th3w3b4dm1n` at client/SSR route check level.
-- CMS dashboard (`/th3w3b4dm1n`) implements 5 tabs (`dashboard`, `about`, `home`, `settings`, `users`) with local persistence and Supabase CRUD code paths.
+- CMS dashboard (`/th3w3b4dm1n`) implements 4 tabs (`dashboard`, `about`, `home`, `settings`) with local persistence and Supabase CRUD code paths (`UserManager` removed in Phase 0.2).
+- **Installed AI Skills (Phase 0.3)**: 7 skills configured in `.agents/skills/` (`.claude/skills/` junctions, `skills-lock.json`); `tailwind-patterns` is not yet installed. See [SKILL_WORKFLOW.md](SKILL_WORKFLOW.md) for task-specific skill selection and Nuxt 3 / Tailwind 3 compatibility rules.
 
 ## 4. Remaining Deployment Prerequisites (Before Public Launch)
 

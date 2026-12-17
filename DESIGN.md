@@ -104,3 +104,46 @@ The repository currently splits into two unrelated visual systems:
 6. **Undefined Keyframe Class**: `animate-fadeIn` is used in multiple CMS modals/views without a `@keyframes fadeIn` definition in `globals.css` or `tailwind.config.js`.
 7. **Unloaded/Unused Fonts**: `Inter` is declared in CSS without `@import`; `Syne` is imported without usage.
 8. **Accent Default Split**: `electric` theme defaults vary between `#6366f1` (`mockData.json`, `FrontendMain`, `SettingsEditor`) and `#10b981` (`globals.css`, `ThemeToggle`, `LinkCard`, `ProfileHeader`), while `ElectricBorder` defaults to `#28FF85`.
+
+---
+
+## 9. Decision Status: Baseline vs. Pending Exploration
+
+- **Existing Visual Implementation (Sections 1–8)**: Authoritative snapshot of current code; preserved as-is until owner-directed changes.
+- **Owner-Approved Decisions**: Keep all 6 public themes (`clean-light`, `pitch-dark`, `retro`, `fluent`, `solarized`, `electric`), preserve current dummy content (`Alex Rivera`) during local development, and allow CMS and public surfaces to evolve independently.
+- **Pending Design Exploration**: Final color palette, typography pairing, brand identity, layout direction, CMS aesthetic, and default theme remain **unassigned**. Do **not** inherit visual decisions from unrelated owner projects (including Rafiester).
+
+---
+
+## 10. Anti-AI-Slop Design Quality Principles
+
+Guide future UI refinement without prohibiting purposeful owner-requested styles:
+
+- **Avoid**: Generic SaaS landing-page compositions, gratuitous gradients, excessive glassmorphism, purposeless glowing backgrounds, excessive rounded/nested cards, random decorative icons, unnecessary badges, overused pill controls, oversized headlines without hierarchy, artificial whitespace, repetitive card grids, generic marketing copy, excessive shadows/effects, unrequested motion libraries, and decorative dashboards that hurt usability.
+- **Prioritize**: Intentional composition, clear visual hierarchy, consistent typography, deliberate spacing, strong readability, mobile usability, clear interaction/focus states, accessible controls, authentic visual identity, appropriate content density, consistent iconography, maintainable theme tokens, responsive layouts, and practical CMS workflows.
+
+---
+
+## 11. Product-Specific Design Principles
+
+- **Public Link-in-Bio (`/`)**: Prioritize mobile-first presentation, fast access to key links, clear profile identity, readable bio, recognizable social links, scannable link cards, clear featured-link distinction, comfortable touch targets, responsive width, minimal navigation chrome, fast perceived loading, and flexible personalization.
+- **Administrative CMS (`/th3w3b4dm1n`)**: Prioritize efficient content editing, minimal clicks, clear navigation, predictable forms, reliable save feedback, explicit destructive-action confirmation, useful customization controls, and parity between editor settings and public output across desktop and mobile.
+
+---
+
+## 12. Customization-First Development
+
+Because Muffyn Space aims to be a highly customizable personal link-in-bio platform, evaluate CMS-configurability whenever redesigning a component (without over-engineering a complex visual builder or breaking `docs/CMS_CONTRACT.md`):
+
+1. Identify its existing CMS connection and editable properties.
+2. Identify high-value missing customization options (e.g., profile media/bio, social icon appearance, link card/icon/featured styling, typography, colors, backgrounds, borders, radius, shadows, width, alignment, spacing, footer text, visibility, ordering).
+3. Preserve existing data contracts where practical, implement only the requested scope, and document future customization opportunities.
+4. Avoid hardcoded UI text or styling that duplicates existing CMS-managed fields.
+
+---
+
+## 13. Six-Theme Preservation & Compatibility Rules
+
+- Keep all 6 existing themes (`clean-light`, `pitch-dark`, `retro`, `fluent`, `solarized`, `electric`) and `ElectricBorder` intact until the owner directs changes.
+- Consider cross-theme compatibility, CSS custom properties, contrast/readability, responsive behavior, CMS accent settings, and visitor-selected persistence.
+- Do **not** redesign all themes when asked to update one, and do **not** force distinct themes into an identical visual identity.

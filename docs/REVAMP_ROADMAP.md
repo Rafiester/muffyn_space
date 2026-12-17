@@ -13,6 +13,9 @@
 - Isolated `npm run dev` local browser mode (`useAppMode`, `useProfileData`, `useCmsAuth`) from production Supabase mode (`runtimeConfig.public`, `.env.example`, fail-closed when missing config/owner UUID).
 - Removed production `admin`/`admin` bypass, fake `btoa` JWTs, `UserManager`, and client-side `cms_users` auto-promotion; added URL protocol (`https:`, `http:`, `mailto:`, `tel:`) and raster image/SVG-blocking validation (`lib/validation.ts`); configured `/th3w3b4dm1n/**` `ssr: false`; prepared non-destructive single-owner migration & RLS in [docs/migrations/phase-0.2-single-owner.sql](migrations/phase-0.2-single-owner.sql) (pending remote execution).
 
+### Phase 0.3 — AI Skills Integration & Workflow Optimization *(Completed)*
+- Audited 7 installed skills in `.agents/skills/` (noting missing `tailwind-patterns`, Nuxt 5 vs Nuxt 3 adaptation, and `design-taste-frontend` review-only constraints), established task-specific selection & context-efficiency rules in [SKILL_WORKFLOW.md](SKILL_WORKFLOW.md), and added anti-AI-slop, product, and customization-first principles to [DESIGN.md](../DESIGN.md).
+
 ### Phase 1 / Phase 2 — Remote DB Provisioning, SSR/SEO & Architecture Refinements *(Pending Owner Direction)*
 - **Authentication & Security** ([AUD-01..05], [SEC-01..07]):
   - Remove hardcoded `admin`/`admin` fallback and Autofill card from production builds (optionally gate demo mode behind `import.meta.dev`).
@@ -38,7 +41,7 @@
   - Ship a valid default favicon or remove broken `/favicon.ico` fallback; add `noindex, nofollow` on `/th3w3b4dm1n/**`.
 
 ### Phase 3 — Skill Setup, Design Exploration & Theme Architecture *(Owner-Led Visual Direction)*
-- **Skill Installation & Configuration**: Owner installs chosen design/frontend/Nuxt skills separately and pairs them with references in [DESIGN_REFERENCES.md](DESIGN_REFERENCES.md).
+- **Skill Installation & Configuration**: 7 core skills integrated in Phase 0.3 ([SKILL_WORKFLOW.md](SKILL_WORKFLOW.md)); `tailwind-patterns` remains optional/uninstalled. Pair active skills with owner references in [DESIGN_REFERENCES.md](DESIGN_REFERENCES.md).
 - **Design Exploration**: Owner reviews [DESIGN.md](../DESIGN.md) and [DESIGN_CRITIQUE.md](DESIGN_CRITIQUE.md) to pick direction for public profile and CMS surfaces (no pre-assumed aesthetics).
 - **Public Website & Theme Architecture** ([AUD-09], [AUD-13], [AUD-16]):
   - Fix missing CSS variables (`--accent-gradient`, `--accent-bg`, `--accent-text`), decouple `dark:*` classes from OS dark mode, remove conflicting `font-sans` overrides, and align Google Fonts imports.
