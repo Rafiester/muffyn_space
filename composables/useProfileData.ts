@@ -25,6 +25,7 @@ import { normalizePublicFont } from '../lib/publicFonts';
 import { formatTwitterSiteTag, validateTwitterUsername } from '../lib/seo';
 import { getSupabaseClient } from '../lib/supabase';
 import { normalizeGlass } from '../lib/liquidGlass';
+import { normalizeFieldNotes } from '../lib/fieldNotes';
 import { wallpaperStore } from '../lib/wallpaperStore';
 import {
   removeWallpaperIfOwned,
@@ -98,6 +99,7 @@ function buildDbSocialsPayload(
     font_family: normalizePublicFont(profile.fontFamily),
     clean_light_layout: normalizeCleanLightLayout(profile.cleanLightLayout),
     liquid_glass: profile.liquidGlass,
+    field_notes: normalizeFieldNotes(profile.fieldNotes),
     custom_logos: sanitizedLogos,
   };
 }
@@ -349,6 +351,7 @@ export function useProfileData() {
       ...profileWithoutLegacy,
       cleanLightLayout: normalizeCleanLightLayout(profile.cleanLightLayout),
       liquidGlass: normalizeGlass(profile.liquidGlass),
+      fieldNotes: normalizeFieldNotes(profile.fieldNotes),
       accentColor: normalizedAccent,
     };
 

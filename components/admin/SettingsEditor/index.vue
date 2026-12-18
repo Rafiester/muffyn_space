@@ -8,6 +8,11 @@ import {
   parseHexColor,
 } from '../../../lib/accentColor';
 import {
+  FIELD_NOTES_DEFAULTS,
+  normalizeFieldNotes,
+  type FieldNotesColors,
+} from '../../../lib/fieldNotes';
+import {
   ensureAllPreviewFontsLoaded,
   ensurePublicFontLoaded,
   normalizePublicFont,
@@ -22,7 +27,7 @@ import {
   resolveSocialTitle,
   validateTwitterUsername,
 } from '../../../lib/seo';
-import { isSafeImageSrc, validateImageFile } from '../../../lib/validation';
+import { isSafeImageSrc, sanitizeSvgContent, validateImageFile } from '../../../lib/validation';
 import type { CmsSettings, LinkItem, MasterLogo, SettingsSubTab, SocialsMap, ProfileData } from '../../../types/cms';
 import type { CmsSelectOption } from '../ui/CmsSelect.vue';
 
@@ -261,11 +266,31 @@ const handleFileInput = async (e: Event) => {
 
   faviconError.value = '';
   try {
-    const check = await validateImageFile(file, { maxBytes: 1 * 1024 * 1024, allowIco: true });
+    const check = await validateImageFile(file, {
+      maxBytes: 1 * 1024 * 1024,
+      allowIco: true,
+      allowSvg: true,
+    });
     if (!check.valid) {
       const reason = check.reason || 'Invalid favicon file.';
       faviconError.value = reason;
       emit('notify', reason, 'error');
+      return;
+    }
+
+    const isSvg =
+      (file.type || '').toLowerCase() === 'image/svg+xml' ||
+      file.name.toLowerCase().endsWith('.svg');
+
+    if (isSvg) {
+      const sanitized = sanitizeSvgContent(await file.text());
+      if (!sanitized.valid || !sanitized.dataUri) {
+        const reason = sanitized.reason || 'Invalid SVG favicon file.';
+        faviconError.value = reason;
+        emit('notify', reason, 'error');
+        return;
+      }
+      emit('change', 'faviconUrl', sanitized.dataUri);
       return;
     }
 
@@ -359,6 +384,94 @@ const confirmRemoveSocialImage = () => {
   emit('change', 'socialImageWidth', undefined);
   emit('change', 'socialImageHeight', undefined);
   showRemoveSocialImageConfirm.value = false;
+};
+
+const fieldNotesColors = computed<FieldNotesColors>(() => normalizeFieldNotes(settings.fieldNotes));
+const fieldNotesHexDrafts = shallowRef<FieldNotesColors>({ ...fieldNotesColors.value });
+const fieldNotesErrors = shallowRef<Record<keyof FieldNotesColors, boolean>>({
+  backgroundColor: false,
+  titleColor: false,
+  descriptionColor: false,
+});
+
+watch(
+  fieldNotesColors,
+  (next) => {
+    fieldNotesHexDrafts.value = { ...next };
+    fieldNotesErrors.value = { backgroundColor: false, titleColor: false, descriptionColor: false };
+  },
+  { immediate: true },
+);
+
+const fieldNotesColorFields: ReadonlyArray<{
+  key: keyof FieldNotesColors;
+  id: string;
+  label: string;
+  defaultHex: string;
+}> = [
+  { key: 'backgroundColor', id: 'field-notes-bg-color', label: 'Background color', defaultHex: FIELD_NOTES_DEFAULTS.backgroundColor },
+  { key: 'titleColor', id: 'field-notes-title-color', label: 'Title color', defaultHex: FIELD_NOTES_DEFAULTS.titleColor },
+  { key: 'descriptionColor', id: 'field-notes-desc-color', label: 'Description color', defaultHex: FIELD_NOTES_DEFAULTS.descriptionColor },
+];
+
+const updateFieldNotesColor = (key: keyof FieldNotesColors, hex: string) => {
+  const next = {
+    ...fieldNotesColors.value,
+    [key]: hex,
+  };
+  emit('change', 'fieldNotes', next);
+};
+
+const handleFieldNotesPickerInput = (key: keyof FieldNotesColors, e: Event) => {
+  const val = (e.target as HTMLInputElement).value;
+  const parsed = parseHexColor(val);
+  if (parsed) {
+    fieldNotesErrors.value = { ...fieldNotesErrors.value, [key]: false };
+    updateFieldNotesColor(key, parsed);
+  }
+};
+
+const handleFieldNotesHexInput = (key: keyof FieldNotesColors, e: Event) => {
+  const raw = (e.target as HTMLInputElement).value.trim();
+  fieldNotesHexDrafts.value = { ...fieldNotesHexDrafts.value, [key]: raw };
+  if (!raw) {
+    fieldNotesErrors.value = { ...fieldNotesErrors.value, [key]: false };
+    return;
+  }
+  const parsed = parseHexColor(raw);
+  if (parsed) {
+    fieldNotesErrors.value = { ...fieldNotesErrors.value, [key]: false };
+    updateFieldNotesColor(key, parsed);
+  } else {
+    fieldNotesErrors.value = { ...fieldNotesErrors.value, [key]: true };
+  }
+};
+
+const handleFieldNotesHexBlur = (key: keyof FieldNotesColors) => {
+  const raw = (fieldNotesHexDrafts.value[key] || '').trim();
+  if (!raw) {
+    fieldNotesErrors.value = { ...fieldNotesErrors.value, [key]: false };
+    updateFieldNotesColor(key, FIELD_NOTES_DEFAULTS[key]);
+    return;
+  }
+  const parsed = parseHexColor(raw);
+  if (parsed) {
+    fieldNotesErrors.value = { ...fieldNotesErrors.value, [key]: false };
+    updateFieldNotesColor(key, parsed);
+  } else {
+    fieldNotesErrors.value = { ...fieldNotesErrors.value, [key]: false };
+    fieldNotesHexDrafts.value = { ...fieldNotesHexDrafts.value, [key]: fieldNotesColors.value[key] };
+  }
+};
+
+const resetFieldNotesColor = (key: keyof FieldNotesColors) => {
+  fieldNotesErrors.value = { ...fieldNotesErrors.value, [key]: false };
+  updateFieldNotesColor(key, FIELD_NOTES_DEFAULTS[key]);
+};
+
+const resetAllFieldNotesColors = () => {
+  fieldNotesErrors.value = { backgroundColor: false, titleColor: false, descriptionColor: false };
+  emit('change', 'fieldNotes', { ...FIELD_NOTES_DEFAULTS });
 };
 
 watch(selectedFontId, (fontId) => {
@@ -678,7 +791,7 @@ onMounted(() => {
               Icon displayed in browser tabs and bookmarks. Transparent PNG and ICO files are preserved directly.
             </p>
           </div>
-          <AdminUiCmsBadge v-if="settings.faviconUrl && isSafeImageSrc(settings.faviconUrl)" tone="mint" dot>
+          <AdminUiCmsBadge v-if="settings.faviconUrl && isSafeImageSrc(settings.faviconUrl, { allowSvg: true })" tone="mint" dot>
             Custom icon
           </AdminUiCmsBadge>
           <AdminUiCmsBadge v-else tone="neutral">
@@ -689,7 +802,7 @@ onMounted(() => {
         <div class="flex flex-col sm:flex-row items-center sm:items-start gap-5">
           <div class="w-16 h-16 rounded-[var(--cms-radius-nav)] bg-[var(--cms-canvas)] border border-[var(--cms-border-subtle)] flex items-center justify-center overflow-hidden p-2 shrink-0">
             <img
-              v-if="settings.faviconUrl && isSafeImageSrc(settings.faviconUrl)"
+              v-if="settings.faviconUrl && isSafeImageSrc(settings.faviconUrl, { allowSvg: true })"
               :src="settings.faviconUrl"
               alt="Custom favicon preview"
               width="48"
@@ -708,7 +821,7 @@ onMounted(() => {
                 ref="faviconInput"
                 hidden
                 type="file"
-                accept="image/png,image/jpeg,image/webp,.ico"
+                accept="image/png,image/jpeg,image/webp,.ico,.svg,image/svg+xml"
                 @change="handleFileInput"
               />
               <button
@@ -733,7 +846,7 @@ onMounted(() => {
             </div>
 
             <p class="cms-helper-text">
-              Supports PNG, ICO, JPG, or WebP up to 1&nbsp;MB (square 32×32 or 64×64 recommended).
+              Supports PNG, SVG, ICO, JPG, or WebP up to 1&nbsp;MB (SVG vector quality is preserved).
             </p>
 
             <p v-if="faviconError" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)]">
@@ -790,6 +903,7 @@ onMounted(() => {
               :profile-name="profile.name"
               :theme="item.id"
               :clean-light-layout="settings.cleanLightLayout || 'bento'"
+              :field-notes="fieldNotesColors"
               :style="derivePublicAccentTokens(effectiveAccentColor, item.id)"
             />
 
@@ -892,6 +1006,80 @@ onMounted(() => {
         @change="(value, blob) => emit('glass', value, blob)"
         @processing="emit('processing', $event)"
       />
+
+      <!-- Field Notes Colors Section (visible only when Field Notes is active) -->
+      <section
+        v-if="activeTab === 'appearance' && settings.active_theme === 'solarized'"
+        class="cms-surface-card p-6 space-y-5"
+      >
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="cms-section-title">Colors</h2>
+            <p class="cms-supporting-text mt-0.5">
+              Customize the paper background, title, and description colors for Field Notes.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="cms-btn cms-btn-secondary cms-btn-sm"
+            @click="resetAllFieldNotesColors"
+          >
+            Reset All Colors
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div v-for="field in fieldNotesColorFields" :key="field.key" class="min-w-0">
+            <label class="cms-label" :for="field.id">{{ field.label }}</label>
+            <div class="flex items-center gap-2">
+              <label
+                class="relative w-10 h-10 max-sm:w-11 max-sm:h-11 rounded-[var(--cms-radius-control)] border border-[var(--cms-border-default)] shrink-0 shadow-sm cursor-pointer overflow-hidden focus-within:ring-2 focus-within:ring-[var(--cms-focus)] focus-within:ring-offset-1"
+                :style="{ backgroundColor: fieldNotesColors[field.key] }"
+                :title="`Pick ${field.label.toLowerCase()}`"
+              >
+                <input
+                  type="color"
+                  :value="fieldNotesColors[field.key]"
+                  :aria-label="`Pick ${field.label.toLowerCase()}`"
+                  class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  @input="(e) => handleFieldNotesPickerInput(field.key, e)"
+                />
+              </label>
+
+              <div class="relative flex-1 min-w-0">
+                <input
+                  :id="field.id"
+                  type="text"
+                  spellcheck="false"
+                  autocomplete="off"
+                  maxlength="7"
+                  :value="fieldNotesHexDrafts[field.key]"
+                  :class="['cms-input pr-11 font-mono uppercase', fieldNotesErrors[field.key] ? 'cms-input-error' : '']"
+                  :placeholder="field.defaultHex"
+                  :aria-invalid="fieldNotesErrors[field.key]"
+                  @input="(e) => handleFieldNotesHexInput(field.key, e)"
+                  @blur="handleFieldNotesHexBlur(field.key)"
+                />
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-[var(--cms-text-subtle)] font-mono pointer-events-none select-none">
+                  HEX
+                </span>
+              </div>
+
+              <button
+                type="button"
+                class="cms-btn cms-btn-secondary cms-btn-sm shrink-0"
+                @click="resetFieldNotesColor(field.key)"
+              >
+                Reset
+              </button>
+            </div>
+
+            <p v-if="fieldNotesErrors[field.key]" role="alert" class="text-[12px] leading-[18px] text-[var(--cms-rose-fg)] mt-1.5">
+              Enter a valid 3- or 6-digit HEX color.
+            </p>
+          </div>
+        </div>
+      </section>
 
       <!-- Typography & Accent Section (2-Column Balanced Grid) -->
       <section class="cms-surface-card p-6 space-y-5">

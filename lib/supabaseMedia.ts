@@ -7,6 +7,7 @@ const MIME_TO_EXT: Record<string, string> = {
   'image/webp': 'webp',
   'image/x-icon': 'ico',
   'image/vnd.microsoft.icon': 'ico',
+  'image/svg+xml': 'svg',
 };
 
 function shortHash(input: string): string {

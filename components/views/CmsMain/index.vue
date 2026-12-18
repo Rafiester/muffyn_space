@@ -12,7 +12,7 @@ import {
   readCachedAccentColor,
 } from '../../../lib/accentColor';
 import { extractSocialCards, normalizeProfile } from '../../../lib/dataNormalizer';
-import { validateTwitterUsername } from '../../../lib/seo';
+import { inferImageMimeType, validateTwitterUsername } from '../../../lib/seo';
 import {
   formatLogoDeleteBlockedMessage,
   getLogoUsageStats,
@@ -89,7 +89,7 @@ const hasUnsavedChanges = computed(
 
 const faviconUrl = computed(() => {
   const candidate = profile.value?.faviconUrl || profile.value?.avatar;
-  return candidate && isSafeImageSrc(candidate) ? candidate : '/favicon.ico';
+  return candidate && isSafeImageSrc(candidate, { allowSvg: true }) ? candidate : '/favicon.ico';
 });
 
 const lastValidAccent = shallowRef<string>(readCachedAccentColor());
@@ -129,7 +129,7 @@ useHead({
     { name: 'theme-color', content: themeColorMeta },
     { name: 'robots', content: 'noindex, nofollow' },
   ],
-  link: [{ rel: 'icon', type: 'image/x-icon', href: faviconUrl }],
+  link: [{ rel: 'icon', type: inferImageMimeType(faviconUrl.value) || 'image/x-icon', href: faviconUrl }],
 });
 
 const formatSessionTimeOnly = (isoString: string) => {
@@ -949,6 +949,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
               active_theme: profile.active_theme || 'clean-light',
               fontFamily: profile.fontFamily || 'default',
               cleanLightLayout: profile.cleanLightLayout || 'bento',
+              fieldNotes: profile.fieldNotes,
               accentColor: profile.accentColor,
               meta_title: profile.meta_title,
               meta_description: profile.meta_description,

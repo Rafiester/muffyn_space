@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { glassStyle } from '../../../lib/liquidGlass';
+import { fieldNotesStyleToString } from '../../../lib/fieldNotes';
 import { useWallpaper } from '../../../composables/useWallpaper';
 import ThemeToggle from '../../ui/ThemeToggle/index.vue';
 import LinkCard from '../../profile/LinkCard/index.vue';
@@ -133,7 +134,7 @@ const profileJsonLd = computed(() =>
 
 const customFavicon = computed(() => {
   const candidate = (profile.value?.faviconUrl || '').trim();
-  return candidate && isSafeImageSrc(candidate) ? candidate : null;
+  return candidate && isSafeImageSrc(candidate, { allowSvg: true }) ? candidate : null;
 });
 
 const THEME_ALLOWLIST_JSON = JSON.stringify(ALLOWED_THEMES);
@@ -204,6 +205,9 @@ useHead(() => {
   const styleDeclarations: string[] = [
     accentTokensToStyleString(publicAccentTokens.value),
   ];
+  if (theme.value === 'solarized' && profile.value?.fieldNotes) {
+    styleDeclarations.push(fieldNotesStyleToString(profile.value.fieldNotes));
+  }
   if (activeFontId.value !== 'default' && activeFontCss.value) {
     styleDeclarations.push(`--public-font-family: ${activeFontCss.value};`);
   }

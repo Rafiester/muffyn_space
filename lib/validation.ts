@@ -116,18 +116,89 @@ export function getSafeHref(raw: string | undefined | null): string {
  * Checks whether an image src string is safe to render (https/http, relative path, or raster data URI).
  * Blocks data:image/svg+xml and javascript: URIs.
  */
-export function isSafeImageSrc(raw: string | undefined | null): boolean {
+export function isSafeImageSrc(
+  raw: string | undefined | null,
+  options: { allowSvg?: boolean } = {},
+): boolean {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return false;
   if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
   if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) return true;
+  if (options.allowSvg && /^data:image\/svg\+xml;base64,[a-z0-9+/=]+$/i.test(trimmed)) {
+    return true;
+  }
   return /^data:image\/(png|jpeg|jpg|webp|x-icon|vnd\.microsoft\.icon);base64,/i.test(trimmed);
+}
+
+export interface SvgSanitizeResult {
+  valid: boolean;
+  sanitized?: string;
+  dataUri?: string;
+  reason?: string;
+}
+
+/**
+ * Validates and sanitizes an SVG string for favicon use.
+ * Rejects scripts, foreignObject, inline event handlers, and unsafe external references.
+ */
+export function sanitizeSvgContent(rawSvg: string): SvgSanitizeResult {
+  const trimmed = (rawSvg || '').trim();
+  if (!trimmed) {
+    return { valid: false, reason: 'Selected SVG file is empty.' };
+  }
+  if (/<!(?:DOCTYPE|ENTITY)\b/i.test(trimmed)) {
+    return { valid: false, reason: 'SVG DOCTYPE and ENTITY declarations are not permitted.' };
+  }
+  if (!/<svg[\s>]/i.test(trimmed) || !/<\/svg>\s*$/i.test(trimmed)) {
+    return { valid: false, reason: 'Invalid SVG file structure.' };
+  }
+  if (/<script\b/i.test(trimmed) || /<foreignObject\b/i.test(trimmed)) {
+    return { valid: false, reason: 'SVG files containing scripts or foreignObject are not permitted.' };
+  }
+  if (/\son[a-z]+\s*=/i.test(trimmed)) {
+    return { valid: false, reason: 'SVG files containing inline event handlers are not permitted.' };
+  }
+  if (/(?:javascript|vbscript):/i.test(trimmed) || /data:text\/html/i.test(trimmed)) {
+    return { valid: false, reason: 'SVG files containing executable URIs are not permitted.' };
+  }
+  if (
+    /(?:xlink:)?href\s*=\s*["']\s*(?:https?:|\/\/)/i.test(trimmed) ||
+    /\bsrc\s*=\s*["']\s*(?:https?:|\/\/)/i.test(trimmed) ||
+    /url\(\s*["']?\s*(?:https?:|\/\/)/i.test(trimmed) ||
+    /@import\b/i.test(trimmed)
+  ) {
+    return { valid: false, reason: 'SVG files with external network references are not permitted.' };
+  }
+
+  const sanitized = trimmed
+    .replace(/<\?xml[\s\S]*?\?>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .trim();
+
+  let base64 = '';
+  try {
+    const bytes = new TextEncoder().encode(sanitized);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    base64 = btoa(binary);
+  } catch {
+    return { valid: false, reason: 'Could not encode SVG favicon.' };
+  }
+
+  return {
+    valid: true,
+    sanitized,
+    dataUri: `data:image/svg+xml;base64,${base64}`,
+  };
 }
 
 export interface ImageValidationOptions {
   maxBytes: number;
   allowIco?: boolean;
   allowWebp?: boolean;
+  allowSvg?: boolean;
   minDimension?: number;
   maxDimension?: number;
 }
@@ -161,10 +232,19 @@ export async function validateImageFile(
     ? new Set([...baseTypes, 'image/x-icon', 'image/vnd.microsoft.icon'])
     : baseTypes;
   const isIcoExtension = options.allowIco && file.name.toLowerCase().endsWith('.ico');
+  const isSvgFile =
+    options.allowSvg &&
+    ((file.type || '').toLowerCase() === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg'));
   const mimeLower = (file.type || '').toLowerCase();
 
-  if (mimeLower === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg')) {
+  if ((mimeLower === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg')) && !options.allowSvg) {
     return { valid: false, reason: 'SVG files are not permitted for security reasons. Use PNG or JPG.' };
+  }
+
+  if (isSvgFile) {
+    const svgText = await file.text();
+    const check = sanitizeSvgContent(svgText);
+    return check.valid ? { valid: true } : { valid: false, reason: check.reason };
   }
 
   if (!allowedTypes.has(mimeLower) && !isIcoExtension) {

@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import type { FieldNotesColors } from '../../../lib/fieldNotes';
 import type { CleanLightLayout, ThemeId } from '../../../types/cms';
 
 defineProps<{
   theme: ThemeId;
   profileName: string;
   cleanLightLayout?: CleanLightLayout;
+  fieldNotes?: FieldNotesColors;
 }>();
 </script>
 
@@ -13,6 +15,11 @@ defineProps<{
     aria-hidden="true"
     class="mini"
     :class="[theme, theme === 'clean-light' && cleanLightLayout === 'list' ? 'list' : '']"
+    :style="theme === 'solarized' && fieldNotes ? {
+      '--field-notes-bg': fieldNotes.backgroundColor,
+      '--field-notes-title': fieldNotes.titleColor,
+      '--field-notes-desc': fieldNotes.descriptionColor,
+    } : undefined"
   >
     <span class="mini-head"><i /><b>{{ profileName }}</b></span>
     <span class="mini-links"><i /><i /><i /></span>
@@ -60,7 +67,7 @@ defineProps<{
 .fluent .mini-head::after { content: ""; width: 34px; height: 6px; border-radius: 8px; background: #ffffff52; }
 .fluent .mini-links i { background: #ffffff30; border: 1px solid #fff7; }
 .fluent .mini-links i:first-child::after { content: "\2605"; margin-left: auto; font: 9px/1 sans-serif; color: var(--accent-base); }
-.solarized { background: radial-gradient(#264a3030 .7px,transparent 1px) 0 0/6px 6px #e5eddf; color: #183426; }
+.solarized { background: radial-gradient(#264a3030 .7px,transparent 1px) 0 0/6px 6px var(--field-notes-bg, #e5eddf); color: var(--field-notes-title, #183426); }
 .solarized .mini-head i { border: 2px solid #fffdf4; border-bottom-width: 5px; height: 26px; border-radius: 0; transform: rotate(-6deg); }
 .solarized .mini-head i::before { content: ""; display: block; margin: -4px auto; width: 12px; height: 4px; background: #e8d8b8; }
 .solarized .mini-links i { background: #fffdf4; border-radius: 2px; box-shadow: 0 1px 2px #18342622; }

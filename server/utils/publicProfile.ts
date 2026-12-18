@@ -70,6 +70,7 @@ function buildPublicPayload(
     font_family: _ff,
     liquid_glass: _lg,
     clean_light_layout: _cll,
+    field_notes: _fn,
     ...publicSocials
   } = migratedSocials.socials;
   const trimmedGlass =
