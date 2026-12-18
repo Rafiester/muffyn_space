@@ -25,7 +25,7 @@ The public route imports `assets/css/themes/profile.css` and its four stylesheet
 
 ## 3. Persistence & Phase 2.1 Customization
 
-- **Active Theme Resolution**: SSR uses the normalized CMS `active_theme` or `clean-light`. A valid visitor `user-theme` takes priority after mount, so the initial theme can change during hydration.
+- **Active Theme Resolution & Pre-Paint Sync**: SSR resolves the published CMS `active_theme` (defaulting to `clean-light`) into `html[data-theme]`, `html[data-published-theme]`, and inline `--accent-*` variables. A lightweight synchronous `<head>` script (`muffyn-prepaint-theme`) prevents Clean Light / default-accent flashes by checking `user-theme` + `user-theme-base` against `data-published-theme` (and `cms-profile` in local dev mode) before first paint, automatically invalidating outdated visitor overrides when the owner publishes a new theme. Initial CSS `body` transitions are gated behind `html[data-theme-ready="true"]` post-mount.
 - **Clean Light Layout Style (`profiles.socials.clean_light_layout` JSONB)**: Owner-configured in CMS `Settings -> Appearance` (`Layout Style`: `Bento Grid` or `Classic List`, visible only when Clean Light is selected); persisted in `cms-profile.cleanLightLayout` locally and `profiles.socials.clean_light_layout` in Supabase without DB migration. Invalid or missing values default safely to `bento`, and all visitors see the same published SSR layout without visitor-side `localStorage` overrides.
 - **Liquid Glass Customization (`profiles.socials.liquid_glass` JSONB)**:
   - Persisted via existing `profiles.socials` JSONB metadata without introducing any database migration or new columns (`lib/liquidGlass.ts`).

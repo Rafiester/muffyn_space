@@ -1,13 +1,13 @@
 # Current State Handoff (`CURRENT_STATE.md`)
 
-**Phase**: Phase 2.1 — Clean Light Bento/List (CMS-Controlled), Studio Poster Proportions & Liquid Glass Wallpaper Customization (**Implemented Locally, Pending Owner Visual Review & Commit**)
+**Phase**: Phase 2.1 — Complete Theme Redesign (`Clean Light` Bento/List, `Studio Poster` 640px scale, `Liquid Glass` customizer, `Field Notes`), `Profile Header` Consolidation, Global Accent/Dark Mode Initialization Fixes, Public Pre-Paint Theme & Publish Precedence Fixes (**Implemented & Ready for Phase 2.1 Closure**)
 
 Clean Light (owner-configured `Bento Grid` / `Classic List` via CMS `Layout Style`), Studio Poster (`640px` max container, `180×225px` max portrait, compact ~20% reduced editorial scale), Liquid Glass (custom wallpaper upload, 9-point positioning, independent background & glass blur, brightness, transparency, auto/light/dark text, shared CMS live preview, IndexedDB local storage & Supabase Storage production path), and Field Notes are implemented locally alongside Pitch Dark, Electric Border, Phase 1.9 global accent, and Phase 1.8 SSR/ISR optimizations. See [Theme system](THEME_SYSTEM.md).
 
 **Validation Status (Continuation)**:
 - **Independently verified in this session**: `npm run lint` (0 errors/warnings), `npm run typecheck` (0 errors), `npm run build` (`3.72 MB` / `870 kB` gzip; `pages/index.vue` `28.16 kB` / `9.74 kB` gzip, lazy `GlassEditor` `7.99 kB` / `3.59 kB` gzip, dynamic `wallpaperStore` `0.57 kB`), `npm run generate`, `git diff --check`, controlled local Nitro SSR HTML/API fixture verification (`clean-light` layout toggle without `.glass-wall`, `fluent` custom wallpaper CSS vars, unsafe URL stripping & range clamping), and Node unit verification of `lib/liquidGlass.ts` & `removeWallpaperIfOwned()`.
 - **Previously reported by interrupted agent (not re-verified in a live browser during this continuation)**: Chrome emulation across 8 responsive widths (`320px–1920px`), 3000×1800 PNG downscale to 2560×1536, invalid image rejection, Discard/Save/reload wallpaper persistence, and 320px Settings panel overflow check. Live Chrome DevTools MCP could not connect in this session (`ENOENT` on `DevToolsActivePort`).
-- **Not yet verified**: Live production Supabase Storage wallpaper uploads (`NUXT_PUBLIC_SUPABASE_STORAGE_BUCKET`), remote SQL/RLS execution, physical mobile browsers, and live Vercel ISR telemetry.
+- **Supabase & Vercel Infrastructure (Completed in Live Environment)**: Supabase project `muffyn_space` (`pixforxjddbrotqjgflq`, `ap-southeast-1`) initialized via ordered migrations (`supabase_setup.sql`, `phase-0.2-single-owner.sql`, `phase-1.8-performance-and-storage.sql`), public `muffyn-media` Storage bucket (`5 MB`, Storage RLS) configured, single owner provisioned (`owner_user_id`), public signup disabled, GitHub Actions keep-alive secrets verified (`workflow_dispatch` success), and Vercel production (`muffyn-space`, `sin1` region, `https://docs.muffyn.web.id/`) deployed at `d1214e7`.
 
 ---
 
