@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { themeOptions } from '../../../lib/themeCatalog';
 import ThemePreview from './ThemePreview.vue';
-import { shallowRef, computed, watch, onMounted } from 'vue';
+import { shallowRef, computed, watch, onMounted, useTemplateRef } from 'vue';
 import {
   DEFAULT_ACCENT_COLOR,
   derivePublicAccentTokens,
@@ -88,6 +88,8 @@ const handleTabKeydown = (e: KeyboardEvent, currentIdx: number) => {
 };
 
 const runtimeConfig = useRuntimeConfig();
+const faviconInputRef = useTemplateRef<HTMLInputElement>('faviconInput');
+const socialImageInputRef = useTemplateRef<HTMLInputElement>('socialImageInput');
 const showRemoveConfirm = shallowRef(false);
 const showRemoveSocialImageConfirm = shallowRef(false);
 const faviconError = shallowRef('');
@@ -221,31 +223,40 @@ const fontSelectOptions = computed<CmsSelectOption[]>(() =>
 const handleFileInput = async (e: Event) => {
   const target = e.target as HTMLInputElement;
   const file = target.files?.[0];
+  target.value = '';
   if (!file) return;
 
   faviconError.value = '';
-  const check = await validateImageFile(file, { maxBytes: 1 * 1024 * 1024, allowIco: true });
-  if (!check.valid) {
-    const reason = check.reason || 'Invalid favicon file.';
-    faviconError.value = reason;
-    emit('notify', reason, 'error');
-    target.value = '';
-    return;
-  }
-
-  const reader = new FileReader();
-  reader.onload = () => {
-    if (typeof reader.result === 'string') {
-      emit('change', 'faviconUrl', reader.result);
+  try {
+    const check = await validateImageFile(file, { maxBytes: 1 * 1024 * 1024, allowIco: true });
+    if (!check.valid) {
+      const reason = check.reason || 'Invalid favicon file.';
+      faviconError.value = reason;
+      emit('notify', reason, 'error');
+      return;
     }
-  };
-  reader.onerror = () => {
-    const err = 'Could not read selected favicon file.';
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && isSafeImageSrc(reader.result)) {
+        emit('change', 'faviconUrl', reader.result);
+      } else {
+        const err = 'Unsupported favicon image data format.';
+        faviconError.value = err;
+        emit('notify', err, 'error');
+      }
+    };
+    reader.onerror = () => {
+      const err = 'Could not read selected favicon file.';
+      faviconError.value = err;
+      emit('notify', err, 'error');
+    };
+    reader.readAsDataURL(file);
+  } catch {
+    const err = 'Could not validate selected favicon file.';
     faviconError.value = err;
     emit('notify', err, 'error');
-  };
-  reader.readAsDataURL(file);
-  target.value = '';
+  }
 };
 
 const confirmRemoveFavicon = () => {
@@ -256,52 +267,61 @@ const confirmRemoveFavicon = () => {
 const handleSocialImageInput = async (e: Event) => {
   const target = e.target as HTMLInputElement;
   const file = target.files?.[0];
+  target.value = '';
   if (!file) return;
 
   socialImageError.value = '';
   socialImageDimensionNote.value = '';
-  const check = await validateImageFile(file, {
-    maxBytes: 2 * 1024 * 1024,
-    allowWebp: false,
-    maxDimension: 4096,
-  });
-  if (!check.valid) {
-    const reason = check.reason || 'Invalid social preview image.';
-    socialImageError.value = reason;
-    emit('notify', reason, 'error');
-    target.value = '';
-    return;
-  }
+  try {
+    const check = await validateImageFile(file, {
+      maxBytes: 2 * 1024 * 1024,
+      allowWebp: false,
+      maxDimension: 4096,
+    });
+    if (!check.valid) {
+      const reason = check.reason || 'Invalid social preview image.';
+      socialImageError.value = reason;
+      emit('notify', reason, 'error');
+      return;
+    }
 
-  // Advisory check for small images without blocking or upscaling
-  if (typeof window !== 'undefined') {
-    const objUrl = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(objUrl);
-      if (img.width < 600 || img.height < 315) {
-        socialImageDimensionNote.value = `Uploaded image is ${img.width}×${img.height} px; 1200 × 630 px is recommended for large preview cards.`;
+    // Advisory check for small images without blocking or upscaling
+    if (typeof window !== 'undefined') {
+      const objUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(objUrl);
+        if (img.width < 600 || img.height < 315) {
+          socialImageDimensionNote.value = `Uploaded image is ${img.width}×${img.height} px; 1200 × 630 px is recommended for large preview cards.`;
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+      };
+      img.src = objUrl;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && isSafeImageSrc(reader.result)) {
+        emit('change', 'socialImageUrl', reader.result);
+      } else {
+        const err = 'Unsupported social image data format.';
+        socialImageError.value = err;
+        emit('notify', err, 'error');
       }
     };
-    img.onerror = () => {
-      URL.revokeObjectURL(objUrl);
+    reader.onerror = () => {
+      const err = 'Could not read selected social image file.';
+      socialImageError.value = err;
+      emit('notify', err, 'error');
     };
-    img.src = objUrl;
-  }
-
-  const reader = new FileReader();
-  reader.onload = () => {
-    if (typeof reader.result === 'string') {
-      emit('change', 'socialImageUrl', reader.result);
-    }
-  };
-  reader.onerror = () => {
-    const err = 'Could not read selected social image file.';
+    reader.readAsDataURL(file);
+  } catch {
+    const err = 'Could not validate selected social preview image.';
     socialImageError.value = err;
     emit('notify', err, 'error');
-  };
-  reader.readAsDataURL(file);
-  target.value = '';
+  }
 };
 
 const confirmRemoveSocialImage = () => {
@@ -487,7 +507,7 @@ onMounted(() => {
           <!-- Social Preview Image -->
           <div class="space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <label class="cms-label !mb-0" for="social-image-upload">Social preview image</label>
+              <label class="cms-label !mb-0" for="social-image-upload-btn">Social preview image</label>
               <AdminUiCmsBadge v-if="settings.socialImageUrl && isSafeImageSrc(settings.socialImageUrl)" tone="mint" dot>
                 Custom image
               </AdminUiCmsBadge>
@@ -509,19 +529,25 @@ onMounted(() => {
 
               <div class="flex-1 w-full space-y-2.5">
                 <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
-                  <label for="social-image-upload" class="cms-btn cms-btn-secondary w-full sm:w-auto">
+                  <input
+                    id="social-image-upload"
+                    ref="socialImageInput"
+                    hidden
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    @change="handleSocialImageInput"
+                  />
+                  <button
+                    id="social-image-upload-btn"
+                    type="button"
+                    class="cms-btn cms-btn-secondary w-full sm:w-auto"
+                    @click="socialImageInputRef?.click()"
+                  >
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-[var(--cms-primary-text)]" aria-hidden="true">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
                     </svg>
                     <span>{{ settings.socialImageUrl ? 'Change image' : 'Upload image' }}</span>
-                    <input
-                      id="social-image-upload"
-                      type="file"
-                      accept="image/png,image/jpeg"
-                      class="sr-only"
-                      @change="handleSocialImageInput"
-                    />
-                  </label>
+                  </button>
 
                   <button
                     v-if="settings.socialImageUrl"
@@ -614,19 +640,24 @@ onMounted(() => {
 
           <div class="flex-1 w-full space-y-2.5 text-center sm:text-left">
             <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
-              <label for="favicon-upload" class="cms-btn cms-btn-secondary w-full sm:w-auto">
+              <input
+                id="favicon-upload"
+                ref="faviconInput"
+                hidden
+                type="file"
+                accept="image/png,image/jpeg,image/webp,.ico"
+                @change="handleFileInput"
+              />
+              <button
+                type="button"
+                class="cms-btn cms-btn-secondary w-full sm:w-auto"
+                @click="faviconInputRef?.click()"
+              >
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-[var(--cms-primary-text)]" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
                 </svg>
                 <span>{{ settings.faviconUrl ? 'Change image' : 'Upload image' }}</span>
-                <input
-                  id="favicon-upload"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,.ico"
-                  class="sr-only"
-                  @change="handleFileInput"
-                />
-              </label>
+              </button>
 
               <button
                 v-if="settings.faviconUrl"

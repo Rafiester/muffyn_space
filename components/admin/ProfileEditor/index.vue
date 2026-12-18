@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { shallowRef, watch, onBeforeUnmount } from 'vue';
+import { shallowRef, watch, onBeforeUnmount, useTemplateRef } from 'vue';
 import { useCmsTheme } from '../../../composables/useCmsTheme';
 import { isSafeImageSrc, validateImageFile } from '../../../lib/validation';
 import type { ProfileData } from '../../../types/cms';
@@ -14,6 +14,7 @@ const emit = defineEmits<{
 }>();
 
 const { cmsTheme } = useCmsTheme();
+const avatarInputRef = useTemplateRef<HTMLInputElement>('avatarInput');
 const selectedFile = shallowRef<File | null>(null);
 const showCropper = shallowRef(false);
 const showPreview = shallowRef(false);
@@ -23,21 +24,26 @@ const uploadError = shallowRef<string | null>(null);
 const handleFileInput = async (e: Event) => {
   const target = e.target as HTMLInputElement;
   const file = target.files?.[0];
+  target.value = '';
   if (!file) return;
 
   uploadError.value = null;
-  const check = await validateImageFile(file, { maxBytes: 1 * 1024 * 1024 });
-  if (!check.valid) {
-    const reason = check.reason || 'Invalid image file.';
-    uploadError.value = reason;
-    emit('notify', reason, 'error');
-    target.value = '';
-    return;
-  }
+  try {
+    const check = await validateImageFile(file, { maxBytes: 1 * 1024 * 1024 });
+    if (!check.valid) {
+      const reason = check.reason || 'Invalid image file.';
+      uploadError.value = reason;
+      emit('notify', reason, 'error');
+      return;
+    }
 
-  selectedFile.value = file;
-  showCropper.value = true;
-  target.value = '';
+    selectedFile.value = file;
+    showCropper.value = true;
+  } catch {
+    const err = 'Could not validate selected image file.';
+    uploadError.value = err;
+    emit('notify', err, 'error');
+  }
 };
 
 const handleCropSuccess = (base64: string) => {
@@ -110,22 +116,24 @@ onBeforeUnmount(() => {
 
         <div class="flex-1 w-full space-y-2.5 text-center sm:text-left">
           <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
-            <label
-              for="profile-avatar-upload"
+            <input
+              id="profile-avatar-upload"
+              ref="avatarInput"
+              hidden
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              @change="handleFileInput"
+            />
+            <button
+              type="button"
               class="cms-btn cms-btn-secondary w-full sm:w-auto"
+              @click="avatarInputRef?.click()"
             >
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-[var(--cms-primary-text)]" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
               </svg>
               <span>{{ profile.avatar ? 'Change image' : 'Upload image' }}</span>
-              <input
-                id="profile-avatar-upload"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                class="sr-only"
-                @change="handleFileInput"
-              />
-            </label>
+            </button>
 
             <button
               v-if="profile.avatar && isSafeImageSrc(profile.avatar)"

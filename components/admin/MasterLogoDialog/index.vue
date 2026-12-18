@@ -74,34 +74,37 @@ onBeforeUnmount(() => {
 const handleFileSelected = async (e: Event) => {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
+  input.value = '';
   if (!file) return;
 
   imageError.value = '';
-  const check = await validateImageFile(file, {
-    maxBytes: 100 * 1024,
-    minDimension: 8,
-    maxDimension: 2048,
-  });
+  try {
+    const check = await validateImageFile(file, {
+      maxBytes: 100 * 1024,
+      minDimension: 8,
+      maxDimension: 2048,
+    });
 
-  if (!check.valid) {
-    imageError.value = check.reason || 'Invalid image file.';
-    input.value = '';
-    return;
-  }
-
-  const reader = new FileReader();
-  reader.onload = () => {
-    if (typeof reader.result === 'string' && isSafeImageSrc(reader.result)) {
-      imageData.value = reader.result;
-    } else {
-      imageError.value = 'Unsupported image data format.';
+    if (!check.valid) {
+      imageError.value = check.reason || 'Invalid image file.';
+      return;
     }
-  };
-  reader.onerror = () => {
-    imageError.value = 'Could not read selected image file.';
-  };
-  reader.readAsDataURL(file);
-  input.value = '';
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && isSafeImageSrc(reader.result)) {
+        imageData.value = reader.result;
+      } else {
+        imageError.value = 'Unsupported image data format.';
+      }
+    };
+    reader.onerror = () => {
+      imageError.value = 'Could not read selected image file.';
+    };
+    reader.readAsDataURL(file);
+  } catch {
+    imageError.value = 'Could not validate selected image file.';
+  }
 };
 
 const handleSubmit = () => {
@@ -215,9 +218,9 @@ const handleSubmit = () => {
                   <input
                     id="master-logo-file"
                     ref="fileInput"
+                    hidden
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
-                    class="sr-only"
                     @change="handleFileSelected"
                   />
                   <button

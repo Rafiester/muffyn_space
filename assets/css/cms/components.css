@@ -93,6 +93,7 @@
 
 /* Buttons: 36px default / 32px compact / 44px mobile touch targets */
 .cms-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
