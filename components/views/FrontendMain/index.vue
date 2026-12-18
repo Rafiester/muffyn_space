@@ -25,8 +25,10 @@ import {
   type PublicSpacePayload,
 } from '../../../lib/localPublicLoader';
 import {
+  ensureThemeDefaultFontLoaded,
   getPublicFontFaceCss,
   getPublicFontFamilyCss,
+  getThemeDefaultFontFaceCss,
   getThemeDefaultFontStylesheet,
   normalizePublicFont,
   themeFonts,
@@ -116,7 +118,9 @@ const activeFontId = computed<PublicFontId>(() => {
   return selected === 'default' ? themeFonts[theme.value] ?? 'default' : selected;
 });
 const activeFontCss = computed(() => getPublicFontFamilyCss(activeFontId.value));
-const activeFontFaceCss = computed(() => getPublicFontFaceCss(activeFontId.value));
+const activeFontFaceCss = computed(
+  () => getPublicFontFaceCss(activeFontId.value) || getThemeDefaultFontFaceCss(theme.value, activeFontId.value),
+);
 const themeFontStylesheet = computed(() =>
   getThemeDefaultFontStylesheet(theme.value, activeFontId.value),
 );
@@ -260,6 +264,7 @@ const syncDocumentFontAndTheme = () => {
   } else {
     document.documentElement.removeAttribute('data-custom-font');
     document.documentElement.style.removeProperty('--public-font-family');
+    ensureThemeDefaultFontLoaded(theme.value, activeFontId.value);
   }
 };
 

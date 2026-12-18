@@ -123,7 +123,17 @@ const FONT_FACE_CSS: Record<Exclude<PublicFontId, 'default'>, string> = {
 }`.trim(),
 };
 
-const injectedFonts = new Set<PublicFontId>();
+const OUTFIT_FONT_FACE_CSS = `
+@font-face {
+  font-family: 'Outfit';
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('/fonts/outfit/outfit-latin.woff2') format('woff2-variations');
+  unicode-range: ${LATIN_UNICODE_RANGE};
+}`.trim();
+
+const injectedFonts = new Set<string>();
 
 /**
  * Validates and normalizes any stored font identifier to an approved PublicFontId.
@@ -154,14 +164,40 @@ export const themeFonts: Partial<Record<ThemeId, PublicFontId>> = {
 };
 
 export function getThemeDefaultFontStylesheet(
+  _theme: string,
+  _activeCustomFont: PublicFontId,
+): string | null {
+  // All theme default fonts (including Outfit for Electric Border) are now self-hosted.
+  return null;
+}
+
+export function getThemeDefaultFontFaceCss(
   theme: string,
   activeCustomFont: PublicFontId,
-): string | null {
-  if (activeCustomFont !== 'default') return null;
-  if (theme === 'electric') {
-    return 'https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap';
+): string {
+  if (activeCustomFont !== 'default') return '';
+  if (theme === 'electric') return OUTFIT_FONT_FACE_CSS;
+  return '';
+}
+
+export function ensureThemeDefaultFontLoaded(
+  theme: string,
+  activeCustomFont: PublicFontId,
+): void {
+  if (typeof document === 'undefined' || activeCustomFont !== 'default' || theme !== 'electric') {
+    return;
   }
-  return null;
+  const key = 'theme:electric:outfit';
+  if (injectedFonts.has(key)) return;
+  const styleId = 'muffyn-public-fonts';
+  let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = styleId;
+    document.head.appendChild(styleEl);
+  }
+  styleEl.textContent = `${styleEl.textContent ? `${styleEl.textContent}\n` : ''}${OUTFIT_FONT_FACE_CSS}`;
+  injectedFonts.add(key);
 }
 
 /**

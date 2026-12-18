@@ -15,6 +15,74 @@ export default defineNuxtConfig({
         generateIconManifest({ quiet: true });
       }
     },
+    // PERF-01: Prevent Nuxt from emitting <link rel="prefetch"> on public `/` for CMS/admin/heavy chunks
+    'build:manifest': (manifest) => {
+      const adminQueue: string[] = [];
+      const visited = new Set<string>();
+      for (const [key, entry] of Object.entries(manifest)) {
+        const lower = key.toLowerCase();
+        const nameLower = (entry.name || '').toLowerCase();
+        const isAdminOrHeavy =
+          lower.includes('th3w3b4dm1n') ||
+          lower.includes('cmsmain') ||
+          lower.includes('cmslogin') ||
+          lower.includes('supabase') ||
+          lower.includes('masterlogodialog') ||
+          lower.includes('glasseditor') ||
+          lower.includes('imagecropper') ||
+          lower.includes('iconpicker') ||
+          nameLower.includes('cmsmain') ||
+          nameLower.includes('cmslogin') ||
+          nameLower.includes('supabase');
+        if (isAdminOrHeavy) {
+          adminQueue.push(key);
+        }
+      }
+
+      // Build reverse set of keys referenced by public entry/pages so shared chunks keep preload/prefetch intact
+      const publicProtected = new Set<string>();
+      const walkPublic = (k: string) => {
+        if (publicProtected.has(k)) return;
+        const item = manifest[k];
+        if (!item) return;
+        publicProtected.add(k);
+        for (const imp of item.imports || []) {
+          walkPublic(imp);
+        }
+      };
+      for (const [k, item] of Object.entries(manifest)) {
+        if (item.isEntry || k === 'pages/index.vue' || k.toLowerCase().includes('frontendmain')) {
+          walkPublic(k);
+        }
+      }
+
+      while (adminQueue.length > 0) {
+        const currentKey = adminQueue.pop()!;
+        if (visited.has(currentKey)) continue;
+        visited.add(currentKey);
+        const item = manifest[currentKey];
+        if (!item) continue;
+        if (!publicProtected.has(currentKey)) {
+          item.prefetch = false;
+          item.preload = false;
+          for (const cssFile of item.css || []) {
+            const cssEntry = Object.entries(manifest).find(
+              ([mk, mv]) => (mv.file === cssFile || mk.endsWith(cssFile)) && !publicProtected.has(mk),
+            );
+            if (cssEntry) {
+              cssEntry[1].prefetch = false;
+              cssEntry[1].preload = false;
+            }
+          }
+        }
+        for (const dep of item.imports || []) {
+          if (!publicProtected.has(dep)) adminQueue.push(dep);
+        }
+        for (const dyn of item.dynamicImports || []) {
+          if (!publicProtected.has(dyn)) adminQueue.push(dyn);
+        }
+      }
+    },
   },
   css: ['~/assets/css/globals.css'],
   postcss: {
@@ -57,6 +125,13 @@ export default defineNuxtConfig({
       }
     : undefined,
   routeRules: {
+    '/**': {
+      headers: {
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'SAMEORIGIN',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+      },
+    },
     '/': {
       isr: {
         expiration: 60,

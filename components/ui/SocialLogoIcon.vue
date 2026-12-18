@@ -57,6 +57,9 @@ const builtinShape = computed(() => {
     v-if="customImageSrc"
     :src="customImageSrc"
     :alt="alt"
+    width="28"
+    height="28"
+    decoding="async"
     :class="[sizeClass, 'object-contain shrink-0']"
   />
   <svg

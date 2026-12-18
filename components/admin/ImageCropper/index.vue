@@ -332,7 +332,9 @@ const handleApply = async () => {
       mimeType: actualMime,
     });
   } catch (err: unknown) {
-    console.error(err);
+    if (import.meta.dev) {
+      console.error(err);
+    }
     errorMessage.value = 'Failed to process cropped image. Please try another file.';
   } finally {
     outputCanvas.width = 0;

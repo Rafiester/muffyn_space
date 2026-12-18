@@ -39,12 +39,86 @@ import {
   type LinkDocumentsMap,
 } from '../lib/pdfDocument';
 import {
-  removeDocumentIfOwned,
-  removeWallpaperIfOwned,
+  extractOwnedStoragePath,
+  removeMediaObjectsIfOwned,
   uploadDataUriToStorageIfConfigured,
   uploadPdfDocument,
   uploadWallpaper,
+  type ManagedMediaFolder,
 } from '../lib/supabaseMedia';
+
+const ALL_MANAGED_FOLDERS: readonly ManagedMediaFolder[] = [
+  'avatars',
+  'favicons',
+  'logos',
+  'og',
+  'wallpapers',
+  'documents',
+];
+
+function collectManagedStoragePaths(
+  bucket: string,
+  profile: ProfileData,
+  logos: readonly MasterLogo[],
+): Set<string> {
+  const paths = new Set<string>();
+  if (!bucket) return paths;
+
+  const add = (value: string | null | undefined) => {
+    const owned = extractOwnedStoragePath(bucket, value, ALL_MANAGED_FOLDERS);
+    if (owned) paths.add(owned);
+  };
+
+  add(profile.avatar);
+  add(profile.faviconUrl);
+  add(profile.socialImageUrl);
+  add(profile.liquidGlass?.backgroundImage);
+  for (const logo of logos) {
+    add(logo.image);
+  }
+  for (const doc of Object.values(profile.linkDocuments || {})) {
+    add(doc.storageUrl);
+  }
+
+  return paths;
+}
+
+function isUncertainDbOutcome(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return true;
+  if (error.code && /^[0-9A-Z]{5}|^PGRST/.test(error.code)) {
+    // Definite Postgres / PostgREST rejection — row was NOT committed
+    return false;
+  }
+  const msg = (error.message || '').toLowerCase();
+  return (
+    msg.includes('fetch') ||
+    msg.includes('network') ||
+    msg.includes('timeout') ||
+    msg.includes('timed out') ||
+    msg.includes('abort') ||
+    msg.includes('502') ||
+    msg.includes('503') ||
+    msg.includes('504') ||
+    !error.code
+  );
+}
+
+function hasBlobUrlInProfileOrLogos(
+  profile: ProfileData,
+  logos: readonly MasterLogo[],
+): boolean {
+  const isBlob = (v: string | null | undefined) =>
+    typeof v === 'string' && v.trim().toLowerCase().startsWith('blob:');
+  if (
+    isBlob(profile.avatar) ||
+    isBlob(profile.faviconUrl) ||
+    isBlob(profile.socialImageUrl) ||
+    isBlob(profile.liquidGlass?.backgroundImage)
+  ) {
+    return true;
+  }
+  return logos.some((logo) => isBlob(logo.image));
+}
 import { validateExternalUrl, validateLinkFields } from '../lib/validation';
 import type { LinkItem, MasterLogo, ProfileData } from '../types/cms';
 import { useAppMode } from './useAppMode';
@@ -545,9 +619,36 @@ export function useProfileData() {
     const activeId = targetProfileId || mode.publicProfileId;
     let nextProfile: ProfileData = { ...canonicalProfile };
 
-    // Upload newly selected PDF files to Supabase Storage before touching DB rows
+    // STOR-02: Never persist temporary blob: URLs into production database records
+    if (hasBlobUrlInProfileOrLogos(nextProfile, sanitizedLogos)) {
+      return {
+        ok: false,
+        error: 'Temporary preview image URLs cannot be saved. Please re-select the image file.',
+      };
+    }
+
+    // Track all newly uploaded Storage paths so any downstream error rolls them back cleanly (STOR-03)
     const uploadedPdfUrls: Record<string, { url: string; path: string; meta: LinkDocumentMeta }> = {};
     const uploadedPdfPaths: string[] = [];
+    const uploadedMediaPaths: string[] = [];
+    let uploadedWallpaperPath: string | null = null;
+    const rollbackUploadedMedia = async () => {
+      if (!mode.supabaseStorageBucket) return;
+      const allPending: string[] = [
+        ...uploadedPdfPaths,
+        ...uploadedMediaPaths,
+        ...(uploadedWallpaperPath ? [uploadedWallpaperPath] : []),
+      ];
+      if (allPending.length > 0) {
+        await removeMediaObjectsIfOwned(
+          supabase,
+          mode.supabaseStorageBucket,
+          allPending,
+          ALL_MANAGED_FOLDERS,
+        );
+      }
+    };
+
     const nextLinksInput = [...links];
 
     for (let i = 0; i < nextLinksInput.length; i++) {
@@ -575,15 +676,10 @@ export function useProfileData() {
           url: buildPublicPdfPath(draft.meta.filename),
         };
       } catch (error) {
-        for (const path of uploadedPdfPaths) {
-          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, path);
-        }
+        await rollbackUploadedMedia();
         return { ok: false, error: error instanceof Error ? error.message : 'PDF upload failed.' };
       }
     }
-
-    const previousRemoteWallpaper = previousSnapshot?.profile.liquidGlass.backgroundImage ?? null;
-    let uploadedWallpaperPath: string | null = null;
 
     if (wallpaper) {
       try {
@@ -591,11 +687,11 @@ export function useProfileData() {
         uploadedWallpaperPath = uploaded.path;
         const settings = normalizeGlass({ ...nextProfile.liquidGlass, backgroundImage: uploaded.url });
         if (!settings.backgroundImage) {
-          await removeWallpaperIfOwned(supabase, mode.supabaseStorageBucket, uploadedWallpaperPath);
           throw new Error('Storage returned an unsupported wallpaper URL.');
         }
         nextProfile.liquidGlass = settings;
       } catch (error) {
+        await rollbackUploadedMedia();
         return { ok: false, error: error instanceof Error ? error.message : 'Wallpaper upload failed.' };
       }
     } else if (nextProfile.liquidGlass.backgroundImage?.startsWith('wallpaper:')) {
@@ -603,7 +699,7 @@ export function useProfileData() {
       nextProfile.liquidGlass = normalizeGlass({ ...nextProfile.liquidGlass, backgroundImage: null });
     }
 
-    // Optional Supabase Storage media offload (uploads only newly added Data URIs)
+    // Supabase Storage media offload — fails loudly instead of persisting Base64 into Postgres (STOR-02)
     if (mode.supabaseStorageBucket) {
       const [avatarUpload, faviconUpload, socialImageUpload, uploadedLogos] = await Promise.all([
         uploadDataUriToStorageIfConfigured(
@@ -629,7 +725,9 @@ export function useProfileData() {
         ),
         Promise.all(
           sanitizedLogos.map(async (logo) => {
-            if (!logo.image || !logo.image.startsWith('data:image/')) return logo;
+            if (!logo.image || !logo.image.startsWith('data:image/')) {
+              return { logo, upload: null as null | Awaited<ReturnType<typeof uploadDataUriToStorageIfConfigured>> };
+            }
             const res = await uploadDataUriToStorageIfConfigured(
               supabase,
               mode.supabaseStorageBucket,
@@ -637,10 +735,31 @@ export function useProfileData() {
               logo.id,
               logo.image,
             );
-            return res.uploaded ? { ...logo, image: res.url } : logo;
+            return { logo, upload: res };
           }),
         ),
       ]);
+
+      for (const item of [avatarUpload, faviconUpload, socialImageUpload]) {
+        if (item.path) uploadedMediaPaths.push(item.path);
+      }
+      for (const entry of uploadedLogos) {
+        if (entry.upload?.path) uploadedMediaPaths.push(entry.upload.path);
+      }
+
+      const firstUploadError =
+        avatarUpload.error ||
+        faviconUpload.error ||
+        socialImageUpload.error ||
+        uploadedLogos.find((entry) => entry.upload?.error)?.upload?.error;
+
+      if (firstUploadError) {
+        await rollbackUploadedMedia();
+        return {
+          ok: false,
+          error: `${firstUploadError} Previous published media and unsaved drafts were preserved.`,
+        };
+      }
 
       nextProfile = {
         ...nextProfile,
@@ -648,7 +767,9 @@ export function useProfileData() {
         faviconUrl: faviconUpload.url,
         socialImageUrl: socialImageUpload.url,
       };
-      sanitizedLogos = uploadedLogos;
+      sanitizedLogos = uploadedLogos.map((entry) =>
+        entry.upload?.uploaded ? { ...entry.logo, image: entry.upload.url } : entry.logo,
+      );
     }
 
     // 1. Diffed & batched links persistence first (maps new-* IDs to real UUIDs before saving linkDocuments)
@@ -669,9 +790,7 @@ export function useProfileData() {
         .eq('profile_id', activeId);
 
       if (fetchErr) {
-        for (const path of uploadedPdfPaths) {
-          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, path);
-        }
+        await rollbackUploadedMedia();
         return { ok: false, error: fetchErr.message };
       }
 
@@ -690,9 +809,7 @@ export function useProfileData() {
         .in('id', idsToDelete)
         .eq('profile_id', activeId);
       if (deleteErr) {
-        for (const path of uploadedPdfPaths) {
-          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, path);
-        }
+        await rollbackUploadedMedia();
         return { ok: false, error: deleteErr.message };
       }
     }
@@ -788,9 +905,7 @@ export function useProfileData() {
         .select(CMS_LINK_COLUMNS);
 
       if (insertErr) {
-        for (const path of uploadedPdfPaths) {
-          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, path);
-        }
+        await rollbackUploadedMedia();
         return { ok: false, error: insertErr.message };
       }
 
@@ -820,9 +935,7 @@ export function useProfileData() {
 
       const failedUpdate = updateResults.find((r) => r.error);
       if (failedUpdate?.error) {
-        for (const path of uploadedPdfPaths) {
-          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, path);
-        }
+        await rollbackUploadedMedia();
         return { ok: false, error: failedUpdate.error.message };
       }
     }
@@ -887,30 +1000,34 @@ export function useProfileData() {
         .eq('id', activeId);
 
       if (profileUpdateErr) {
-        if (uploadedWallpaperPath) {
-          await removeWallpaperIfOwned(supabase, mode.supabaseStorageBucket, uploadedWallpaperPath);
-        }
-        for (const path of uploadedPdfPaths) {
-          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, path);
+        // Avoid deleting newly uploaded media if a network timeout leaves commit outcome uncertain
+        if (!isUncertainDbOutcome(profileUpdateErr)) {
+          await rollbackUploadedMedia();
         }
         return { ok: false, error: profileUpdateErr.message };
       }
 
-      if (
-        previousRemoteWallpaper &&
-        previousRemoteWallpaper !== nextProfile.liquidGlass.backgroundImage
-      ) {
-        await removeWallpaperIfOwned(supabase, mode.supabaseStorageBucket, previousRemoteWallpaper);
-      }
-
-      // Remove superseded or deleted remote PDF files after DB commit succeeds
-      const prevDocs = previousSnapshot?.profile.linkDocuments || {};
-      const activeStorageUrls = new Set(
-        Object.values(nextProfile.linkDocuments || {}).map((d) => d.storageUrl),
-      );
-      for (const prevDoc of Object.values(prevDocs)) {
-        if (prevDoc.storageUrl && !activeStorageUrls.has(prevDoc.storageUrl)) {
-          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, prevDoc.storageUrl);
+      // STOR-01: Best-effort cleanup of superseded managed Storage objects only after DB commit succeeds
+      // and only when no longer referenced by any active profile field, logo, or document.
+      if (mode.supabaseStorageBucket && previousSnapshot) {
+        const previousPaths = collectManagedStoragePaths(
+          mode.supabaseStorageBucket,
+          previousSnapshot.profile,
+          previousSnapshot.customLogos,
+        );
+        const activePaths = collectManagedStoragePaths(
+          mode.supabaseStorageBucket,
+          nextProfile,
+          sanitizedLogos,
+        );
+        const orphanedPaths = Array.from(previousPaths).filter((p) => !activePaths.has(p));
+        if (orphanedPaths.length > 0) {
+          await removeMediaObjectsIfOwned(
+            supabase,
+            mode.supabaseStorageBucket,
+            orphanedPaths,
+            ALL_MANAGED_FOLDERS,
+          );
         }
       }
     }

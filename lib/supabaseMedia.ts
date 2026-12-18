@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+export type ManagedMediaFolder = 'avatars' | 'favicons' | 'logos' | 'og' | 'wallpapers' | 'documents';
+
 const MIME_TO_EXT: Record<string, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
@@ -8,6 +10,15 @@ const MIME_TO_EXT: Record<string, string> = {
   'image/x-icon': 'ico',
   'image/vnd.microsoft.icon': 'ico',
   'image/svg+xml': 'svg',
+};
+
+const FOLDER_PATH_PATTERNS: Record<ManagedMediaFolder, RegExp> = {
+  avatars: /^avatars\/[\w.-]+\.(png|jpg|webp|ico|svg)$/i,
+  favicons: /^favicons\/[\w.-]+\.(png|jpg|webp|ico|svg)$/i,
+  logos: /^logos\/[\w.-]+\.(png|jpg|webp|ico|svg)$/i,
+  og: /^og\/[\w.-]+\.(png|jpg|webp)$/i,
+  wallpapers: /^wallpapers\/[\w-]+\.(jpg|png|webp)$/i,
+  documents: /^documents\/[\w.-]+\.pdf$/i,
 };
 
 function shortHash(input: string): string {
@@ -40,9 +51,47 @@ function decodeBase64DataUri(dataUri: string): { bytes: Uint8Array; mime: string
 }
 
 /**
- * Uploads a newly selected raster Data URI to a configured public Supabase Storage bucket
+ * Extracts a validated, app-managed object path inside the configured public bucket.
+ * Rejects bundled static paths (/icons/...), external URLs, other buckets, and path traversal.
+ */
+export function extractOwnedStoragePath(
+  bucket: string,
+  urlOrPath: string | null | undefined,
+  allowedFolders: readonly ManagedMediaFolder[],
+): string | null {
+  if (!bucket || !urlOrPath) return null;
+  const trimmed = urlOrPath.trim();
+  if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('blob:') || trimmed.includes('..')) {
+    return null;
+  }
+
+  let candidate: string | null = null;
+  if (allowedFolders.some((folder) => trimmed.startsWith(`${folder}/`))) {
+    candidate = trimmed.split('?')[0];
+  } else {
+    const marker = `/storage/v1/object/public/${bucket}/`;
+    const idx = trimmed.indexOf(marker);
+    if (idx !== -1) {
+      candidate = trimmed.slice(idx + marker.length).split('?')[0];
+    }
+  }
+
+  if (!candidate || candidate.includes('..')) return null;
+  const matched = allowedFolders.some((folder) => FOLDER_PATH_PATTERNS[folder].test(candidate));
+  return matched ? candidate : null;
+}
+
+export interface StorageUploadResult {
+  url: string;
+  path?: string;
+  uploaded: boolean;
+  error?: string;
+}
+
+/**
+ * Uploads a newly selected Data URI image to the configured public Supabase Storage bucket
  * using versioned immutable filenames (cacheControl: 1 year).
- * Falls back gracefully to the original value when Storage is not configured or unavailable.
+ * Fails loudly when upload fails instead of silently persisting Base64 into PostgreSQL.
  */
 export async function uploadDataUriToStorageIfConfigured(
   supabase: SupabaseClient,
@@ -50,7 +99,7 @@ export async function uploadDataUriToStorageIfConfigured(
   folder: 'avatars' | 'favicons' | 'logos' | 'og',
   prefix: string,
   value: string | undefined,
-): Promise<{ url: string; uploaded: boolean }> {
+): Promise<StorageUploadResult> {
   const trimmed = (value || '').trim();
   if (!bucketName || !trimmed || !trimmed.startsWith('data:image/')) {
     return { url: trimmed, uploaded: false };
@@ -58,7 +107,11 @@ export async function uploadDataUriToStorageIfConfigured(
 
   const decoded = decodeBase64DataUri(trimmed);
   if (!decoded) {
-    return { url: trimmed, uploaded: false };
+    return {
+      url: '',
+      uploaded: false,
+      error: `Invalid image data format for ${folder}. Please re-select the image file.`,
+    };
   }
 
   const safePrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'asset';
@@ -71,16 +124,24 @@ export async function uploadDataUriToStorageIfConfigured(
   });
 
   if (error) {
-    // Non-destructive fallback if owner has not provisioned the bucket yet
-    return { url: trimmed, uploaded: false };
+    return {
+      url: '',
+      uploaded: false,
+      error: error.message || `Failed to upload ${folder} image to Supabase Storage.`,
+    };
   }
 
   const { data } = supabase.storage.from(bucketName).getPublicUrl(filePath);
   if (!data?.publicUrl) {
-    return { url: trimmed, uploaded: false };
+    await supabase.storage.from(bucketName).remove([filePath]).catch(() => {});
+    return {
+      url: '',
+      uploaded: false,
+      error: `Supabase Storage did not return a public URL for ${folder}.`,
+    };
   }
 
-  return { url: data.publicUrl, uploaded: true };
+  return { url: data.publicUrl, path: filePath, uploaded: true };
 }
 
 export async function uploadWallpaper(client: SupabaseClient, bucket: string, blob: Blob) {
@@ -127,49 +188,37 @@ export async function uploadPdfDocument(
 }
 
 /**
- * Best-effort removal of a superseded or orphaned PDF document inside the configured bucket.
+ * Best-effort removal of recognized app-managed Storage object(s) within the configured bucket.
+ * Never throws so cleanup failures cannot mask a successful database save.
  */
+export async function removeMediaObjectsIfOwned(
+  client: SupabaseClient,
+  bucket: string,
+  urlsOrPaths: readonly (string | null | undefined)[],
+  allowedFolders: readonly ManagedMediaFolder[],
+): Promise<void> {
+  if (!bucket || urlsOrPaths.length === 0) return;
+  const uniquePaths = new Set<string>();
+  for (const item of urlsOrPaths) {
+    const objectPath = extractOwnedStoragePath(bucket, item, allowedFolders);
+    if (objectPath) uniquePaths.add(objectPath);
+  }
+  if (uniquePaths.size === 0) return;
+  await client.storage.from(bucket).remove(Array.from(uniquePaths)).catch(() => {});
+}
+
 export async function removeDocumentIfOwned(
   client: SupabaseClient,
   bucket: string,
   urlOrPath: string | null | undefined,
 ): Promise<void> {
-  if (!bucket || !urlOrPath) return;
-  let objectPath: string | null = null;
-  if (/^documents\/[\w.-]+\.pdf$/i.test(urlOrPath)) {
-    objectPath = urlOrPath;
-  } else {
-    const marker = `/storage/v1/object/public/${bucket}/`;
-    const idx = urlOrPath.indexOf(marker);
-    if (idx !== -1) {
-      const candidate = urlOrPath.slice(idx + marker.length).split('?')[0];
-      if (/^documents\/[\w.-]+\.pdf$/i.test(candidate)) {
-        objectPath = candidate;
-      }
-    }
-  }
-  if (!objectPath) return;
-  await client.storage.from(bucket).remove([objectPath]).catch(() => {});
+  await removeMediaObjectsIfOwned(client, bucket, [urlOrPath], ['documents']);
 }
+
 export async function removeWallpaperIfOwned(
   client: SupabaseClient,
   bucket: string,
   urlOrPath: string | null | undefined,
 ): Promise<void> {
-  if (!bucket || !urlOrPath) return;
-  let objectPath: string | null = null;
-  if (/^wallpapers\/[\w-]+\.(jpg|png|webp)$/.test(urlOrPath)) {
-    objectPath = urlOrPath;
-  } else {
-    const marker = `/storage/v1/object/public/${bucket}/`;
-    const idx = urlOrPath.indexOf(marker);
-    if (idx !== -1) {
-      const candidate = urlOrPath.slice(idx + marker.length);
-      if (/^wallpapers\/[\w-]+\.(jpg|png|webp)$/.test(candidate)) {
-        objectPath = candidate;
-      }
-    }
-  }
-  if (!objectPath) return;
-  await client.storage.from(bucket).remove([objectPath]).catch(() => {});
+  await removeMediaObjectsIfOwned(client, bucket, [urlOrPath], ['wallpapers']);
 }

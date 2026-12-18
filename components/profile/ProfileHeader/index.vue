@@ -49,7 +49,7 @@ const getPlatformAriaLabel = (cardData: SocialCard, cardKey: string) => {
           <svg v-if="theme === 'solarized'" aria-hidden="true" class="spark" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8">
             <path d="M16 11Q17 23 27 24Q16 26 15 38Q13 26 4 25Q15 22 16 11ZM26 14l6-8m-2 13 10-3M22 8l1-5"/>
           </svg>
-          <img fetchpriority="high" :src="profile.avatar" :alt="`${profile.name}'s Avatar`"
+          <img fetchpriority="high" width="132" height="132" :src="profile.avatar" :alt="`${profile.name}'s Avatar`"
             :class="classic ? 'w-28 h-28 object-cover relative z-10 transition-transform duration-300 group-hover:scale-105 border-2 rounded-full shadow-inner' : ''"
             :style="classic ? { borderColor: 'var(--accent-border)' } : {}" />
         </div>

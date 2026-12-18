@@ -81,15 +81,54 @@ const inactiveLinksCount = computed(() => links.value.filter((l) => l.is_active 
 const featuredLinksCount = computed(() => links.value.filter((l) => l.featured).length);
 const configuredSocialsCount = computed(() => extractSocialCards(profile.value.socials).length);
 
-const currentSnapshot = computed(() =>
-  JSON.stringify({ profile: profile.value, links: links.value, customLogos: customLogos.value })
+const dataIsDirty = shallowRef(false);
+let dirtyCheckTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearDirtyCheckTimer = () => {
+  if (dirtyCheckTimer !== null) {
+    clearTimeout(dirtyCheckTimer);
+    dirtyCheckTimer = null;
+  }
+};
+
+const syncDirtyState = (): boolean => {
+  clearDirtyCheckTimer();
+  if (!savedSnapshot.value) {
+    dataIsDirty.value = false;
+    return false;
+  }
+  const current = JSON.stringify({
+    profile: profile.value,
+    links: links.value,
+    customLogos: customLogos.value,
+  });
+  const dirty = current !== savedSnapshot.value;
+  dataIsDirty.value = dirty;
+  return dirty;
+};
+
+const scheduleDirtyCheck = () => {
+  clearDirtyCheckTimer();
+  dirtyCheckTimer = setTimeout(() => {
+    dirtyCheckTimer = null;
+    syncDirtyState();
+  }, 180);
+};
+
+watch(
+  [profile, links, customLogos],
+  () => {
+    if (!savedSnapshot.value) return;
+    scheduleDirtyCheck();
+  },
+  { deep: true },
 );
 
 const hasDraftPdfs = computed(() => Object.keys(draftPdfs.value).length > 0);
 const hasUnsavedChanges = computed(
   () =>
     Boolean(savedSnapshot.value) &&
-    (currentSnapshot.value !== savedSnapshot.value || hasDraftPdfs.value || Boolean(draftWallpaper.value)),
+    (dataIsDirty.value || hasDraftPdfs.value || Boolean(draftWallpaper.value)),
 );
 
 const faviconUrl = computed(() => {
@@ -176,7 +215,7 @@ const showToast = (message: string, type: CmsToastMessage['type']) => {
 };
 
 const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-  if (hasUnsavedChanges.value) {
+  if (syncDirtyState() || hasDraftPdfs.value || Boolean(draftWallpaper.value)) {
     e.preventDefault();
     e.returnValue = '';
   }
@@ -227,6 +266,8 @@ onMounted(async () => {
     customLogos: result.customLogos,
   };
   savedSnapshot.value = JSON.stringify(lastSavedBundle.value);
+  clearDirtyCheckTimer();
+  dataIsDirty.value = false;
 
   if (result.error) {
     showToast(result.error, 'error');
@@ -257,6 +298,7 @@ onBeforeUnmount(() => {
   if (saveSuccessTimer) {
     clearTimeout(saveSuccessTimer);
   }
+  clearDirtyCheckTimer();
   authSubscription?.unsubscribe();
 });
 
@@ -469,6 +511,12 @@ const confirmDiscardChanges = () => {
     socialsEditorRef.value?.clearValidationState();
     linksManagerRef.value?.clearValidationState();
     showDiscardDialog.value = false;
+    clearDirtyCheckTimer();
+    dataIsDirty.value = false;
+    void nextTick(() => {
+      clearDirtyCheckTimer();
+      dataIsDirty.value = false;
+    });
     showToast('Unsaved changes discarded.', 'info');
   } catch {
     showDiscardDialog.value = false;
@@ -477,6 +525,7 @@ const confirmDiscardChanges = () => {
 
 const saveAllChanges = async () => {
   if (saving.value) return;
+  clearDirtyCheckTimer();
   saveError.value = false;
 
   // Validate social platform selections and URLs before publishing
@@ -591,6 +640,10 @@ const saveAllChanges = async () => {
       return;
     }
 
+    const persistedProfile = result.profile ?? profile.value;
+    const persistedLinks = result.links ?? links.value;
+    const persistedLogos = result.customLogos ?? customLogos.value;
+
     if (result.profile) {
       draftWallpaper.value = undefined;
       draftPdfs.value = {};
@@ -604,11 +657,12 @@ const saveAllChanges = async () => {
     }
 
     lastSavedBundle.value = {
-      profile: profile.value,
-      links: links.value,
-      customLogos: customLogos.value,
+      profile: persistedProfile,
+      links: persistedLinks,
+      customLogos: persistedLogos,
     };
     savedSnapshot.value = JSON.stringify(lastSavedBundle.value);
+    syncDirtyState();
 
     if (!result.skipped) {
       saveSuccess.value = true;
