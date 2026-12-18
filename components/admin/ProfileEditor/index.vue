@@ -80,7 +80,7 @@ onBeforeUnmount(() => {
     <section class="cms-surface-card p-6">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
         <div>
-          <h2 class="cms-section-title">Profile image</h2>
+          <h3 class="cms-card-title">Profile image</h3>
           <p class="cms-supporting-text mt-0.5">
             Displayed at the top of your public link-in-bio page.
           </p>
@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
     <!-- Identity Details Section -->
     <section class="cms-surface-card p-6">
       <div class="mb-5">
-        <h2 class="cms-section-title">Profile details</h2>
+        <h3 class="cms-card-title">Profile details</h3>
         <p class="cms-supporting-text mt-0.5">
           Identity text displayed to visitors above your links.
         </p>

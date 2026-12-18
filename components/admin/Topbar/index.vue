@@ -22,8 +22,7 @@ const { cmsTheme, toggleCmsTheme } = useCmsTheme();
 
 const sectionLabels: Record<AdminTabType, string> = {
   dashboard: 'Dashboard',
-  profile: 'Profile',
-  socials: 'Social links',
+  profile: 'Profile Header',
   links: 'Links',
   settings: 'Settings',
 };

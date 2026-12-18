@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { shallowRef, computed, watch, defineAsyncComponent, onMounted, onBeforeUnmount } from 'vue';
+import { shallowRef, computed, defineAsyncComponent, onMounted, onBeforeUnmount } from 'vue';
 import '../../../assets/css/cms/index.css';
 import { useCmsAuth } from '../../../composables/useCmsAuth';
 import { useCmsTheme } from '../../../composables/useCmsTheme';
-import {
-  applyAccentTokensToDocument,
-  clearAccentTokensFromDocument,
-  DEFAULT_ACCENT_COLOR,
-  deriveCmsAccentTokens,
-  readCachedAccentColor,
-} from '../../../lib/accentColor';
+import { readCachedAccentColor } from '../../../lib/accentColor';
 
 const router = useRouter();
 const { mode, signInLocalDev, signInWithSupabase } = useCmsAuth();
-const { cmsTheme, initCmsTheme, toggleCmsTheme, cleanupDocumentCmsTheme } = useCmsTheme();
+const {
+  cmsTheme,
+  acquireCmsAppearance,
+  syncCmsAppearance,
+  releaseCmsAppearance,
+  toggleCmsTheme,
+} = useCmsTheme();
 
 const isDevLocalMode = Boolean(import.meta.dev && mode.isLocalMode);
 const DevLoginPanel = import.meta.dev && mode.isLocalMode
@@ -28,14 +28,8 @@ const password = shallowRef('');
 const error = shallowRef<string | null>(null);
 const loading = shallowRef(false);
 const mounted = shallowRef(false);
-const cachedAccent = shallowRef<string>(DEFAULT_ACCENT_COLOR);
 
-watch(
-  [cachedAccent, cmsTheme],
-  ([accent, modeName]) => {
-    applyAccentTokensToDocument(deriveCmsAccentTokens(accent, modeName));
-  },
-);
+acquireCmsAppearance(readCachedAccentColor());
 
 const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#101214' : '#F7F8FA'));
 
@@ -54,15 +48,12 @@ useHead({
 });
 
 onMounted(() => {
-  initCmsTheme();
-  cachedAccent.value = readCachedAccentColor();
-  applyAccentTokensToDocument(deriveCmsAccentTokens(cachedAccent.value, cmsTheme.value));
+  syncCmsAppearance(readCachedAccentColor());
   mounted.value = true;
 });
 
 onBeforeUnmount(() => {
-  clearAccentTokensFromDocument();
-  cleanupDocumentCmsTheme();
+  releaseCmsAppearance(router.currentRoute.value.path);
 });
 
 const handleLogin = async (e: Event) => {

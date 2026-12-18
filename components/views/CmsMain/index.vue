@@ -7,11 +7,9 @@ import { useCmsAuth } from '../../../composables/useCmsAuth';
 import { useCmsTheme } from '../../../composables/useCmsTheme';
 import { useProfileData } from '../../../composables/useProfileData';
 import {
-  applyAccentTokensToDocument,
-  clearAccentTokensFromDocument,
   DEFAULT_ACCENT_COLOR,
-  deriveCmsAccentTokens,
   parseHexColor,
+  readCachedAccentColor,
 } from '../../../lib/accentColor';
 import { extractSocialCards, normalizeProfile } from '../../../lib/dataNormalizer';
 import {
@@ -37,9 +35,16 @@ import type {
 } from '../../../types/cms';
 import type { CmsToastMessage } from '../../admin/ui/CmsToast.vue';
 
+const route = useRoute();
 const router = useRouter();
 const { mode, supabase, verifySession, signOut } = useCmsAuth();
-const { cmsTheme, initCmsTheme, cleanupDocumentCmsTheme } = useCmsTheme();
+const {
+  cmsTheme,
+  acquireCmsAppearance,
+  syncCmsAppearance,
+  releaseCmsAppearance,
+  setCmsAccent,
+} = useCmsTheme();
 const { loadCmsData: fetchCmsData, saveCmsData, clearCmsCache } = useProfileData();
 
 const mounted = shallowRef(false);
@@ -86,7 +91,9 @@ const faviconUrl = computed(() => {
   return candidate && isSafeImageSrc(candidate) ? candidate : '/favicon.ico';
 });
 
-const lastValidAccent = shallowRef<string>(DEFAULT_ACCENT_COLOR);
+const lastValidAccent = shallowRef<string>(readCachedAccentColor());
+
+acquireCmsAppearance(lastValidAccent.value);
 
 watch(
   () => profile.value.accentColor,
@@ -98,15 +105,13 @@ watch(
       lastValidAccent.value = DEFAULT_ACCENT_COLOR;
     }
   },
-  { immediate: true },
 );
 
 watch(
-  [lastValidAccent, cmsTheme],
-  ([accent, modeName]) => {
-    applyAccentTokensToDocument(deriveCmsAccentTokens(accent, modeName));
+  lastValidAccent,
+  (accent) => {
+    setCmsAccent(accent);
   },
-  { immediate: true },
 );
 
 const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#101214' : '#F7F8FA'));
@@ -165,7 +170,7 @@ const handleBeforeUnload = (e: BeforeUnloadEvent) => {
 let authSubscription: Subscription | null = null;
 
 onMounted(async () => {
-  initCmsTheme();
+  syncCmsAppearance(lastValidAccent.value);
   window.addEventListener('beforeunload', handleBeforeUnload);
 
   const savedHistory = localStorage.getItem('cms-login-history');
@@ -198,6 +203,9 @@ onMounted(async () => {
   links.value = result.links;
   customLogos.value = result.customLogos;
   profileId.value = result.profileId;
+  const loadedAccent = parseHexColor(result.profile.accentColor) ?? DEFAULT_ACCENT_COLOR;
+  lastValidAccent.value = loadedAccent;
+  setCmsAccent(loadedAccent);
   savedSnapshot.value = JSON.stringify({
     profile: result.profile,
     links: result.links,
@@ -210,17 +218,26 @@ onMounted(async () => {
 
   loading.value = false;
   mounted.value = true;
+
+  const queryTab = typeof route.query.tab === 'string' ? route.query.tab : '';
+  if (queryTab === 'socials' || queryTab === 'profile') {
+    activeTab.value = 'profile';
+    if (queryTab === 'socials') {
+      router.replace({ query: { ...route.query, tab: 'profile' } });
+    }
+  } else if (queryTab === 'links' || queryTab === 'settings' || queryTab === 'dashboard') {
+    activeTab.value = queryTab;
+  }
 });
 
 onBeforeUnmount(() => {
-  cleanupDocumentCmsTheme();
+  releaseCmsAppearance(router.currentRoute.value.path);
   if (typeof window !== 'undefined') {
     window.removeEventListener('beforeunload', handleBeforeUnload);
   }
   if (toastTimer) {
     clearTimeout(toastTimer);
   }
-  clearAccentTokensFromDocument();
   authSubscription?.unsubscribe();
 });
 
@@ -369,7 +386,7 @@ const saveAllChanges = async () => {
     const logo = resolveMasterLogo(logoId, customLogos.value);
     if (!logo) {
       saveError.value = true;
-      activeTab.value = 'socials';
+      activeTab.value = 'profile';
       await nextTick();
       await socialsEditorRef.value?.focusInvalidSocial(i, 'platform');
       showToast(`Social link #${i + 1}: Please select a platform logo.`, 'error');
@@ -377,7 +394,7 @@ const saveAllChanges = async () => {
     }
     if (!card.url || !card.url.trim()) {
       saveError.value = true;
-      activeTab.value = 'socials';
+      activeTab.value = 'profile';
       await nextTick();
       await socialsEditorRef.value?.focusInvalidSocial(i, 'url');
       showToast(`${logo.name}: Destination URL is required.`, 'error');
@@ -386,7 +403,7 @@ const saveAllChanges = async () => {
     const res = validateExternalUrl(card.url);
     if (!res.valid) {
       saveError.value = true;
-      activeTab.value = 'socials';
+      activeTab.value = 'profile';
       await nextTick();
       await socialsEditorRef.value?.focusInvalidSocial(i, 'url');
       showToast(`${logo.name}: ${res.reason || 'Invalid destination URL.'}`, 'error');
@@ -493,10 +510,12 @@ const handleLogout = async () => {
   await router.push('/th3w3b4dm1n/login');
 };
 
-const navigateToTab = (tab: AdminTabType | 'appearance', settingsSection?: SettingsSubTab) => {
+const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSection?: SettingsSubTab) => {
   if (tab === 'appearance') {
     activeTab.value = 'settings';
     activeSettingsTab.value = 'appearance';
+  } else if (tab === 'socials') {
+    activeTab.value = 'profile';
   } else {
     activeTab.value = tab;
     if (tab === 'settings') {
@@ -635,7 +654,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance', settingsSection?: Setti
                 class="cms-btn cms-btn-primary"
                 @click="navigateToTab('profile')"
               >
-                Edit profile
+                Edit profile header
               </button>
             </template>
           </AdminUiCmsPageHeader>
@@ -817,41 +836,54 @@ const navigateToTab = (tab: AdminTabType | 'appearance', settingsSection?: Setti
           </div>
         </template>
 
-        <!-- PROFILE -->
+        <!-- PROFILE HEADER (Profile Information + Social Links) -->
         <template v-else-if="activeTab === 'profile'">
           <AdminUiCmsPageHeader
-            title="Profile"
-            description="Edit your public image, display name, title, and biography."
+            title="Profile Header"
+            description="Manage your profile information and social links displayed on your public profile."
           >
             <template v-if="hasUnsavedChanges" #badge>
               <AdminUiCmsBadge tone="yellow" dot>Unsaved changes</AdminUiCmsBadge>
             </template>
           </AdminUiCmsPageHeader>
 
-          <AdminProfileEditor
-            :profile="profile"
-            @change="handleProfileChange"
-            @notify="showToast"
-          />
-        </template>
+          <section aria-labelledby="profile-info-heading">
+            <div class="mb-5">
+              <h2 id="profile-info-heading" class="cms-section-title">
+                Profile Information
+              </h2>
+              <p class="cms-body-text mt-1">
+                Customize your public identity and introduction.
+              </p>
+            </div>
 
-        <!-- SOCIAL LINKS -->
-        <template v-else-if="activeTab === 'socials'">
-          <AdminUiCmsPageHeader
-            title="Social links"
-            description="Manage the social links displayed on your public profile."
+            <AdminProfileEditor
+              :profile="profile"
+              @change="handleProfileChange"
+              @notify="showToast"
+            />
+          </section>
+
+          <section
+            aria-labelledby="social-links-heading"
+            class="mt-9 pt-9 border-t border-[var(--cms-border-subtle)]"
           >
-            <template v-if="hasUnsavedChanges" #badge>
-              <AdminUiCmsBadge tone="yellow" dot>Unsaved changes</AdminUiCmsBadge>
-            </template>
-          </AdminUiCmsPageHeader>
+            <div class="mb-5">
+              <h2 id="social-links-heading" class="cms-section-title">
+                Social Links
+              </h2>
+              <p class="cms-body-text mt-1">
+                Manage the social links displayed alongside your profile information.
+              </p>
+            </div>
 
-          <AdminSocialsEditor
-            ref="socialsEditor"
-            :socials="profile.socials"
-            :custom-logos="customLogos"
-            @update-cards="handleSocialCardsUpdate"
-          />
+            <AdminSocialsEditor
+              ref="socialsEditor"
+              :socials="profile.socials"
+              :custom-logos="customLogos"
+              @update-cards="handleSocialCardsUpdate"
+            />
+          </section>
         </template>
 
         <!-- LINKS -->

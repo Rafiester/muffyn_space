@@ -114,7 +114,6 @@ export interface LoginHistoryEntry {
 export type AdminTabType =
   | 'dashboard'
   | 'profile'
-  | 'socials'
   | 'links'
   | 'settings';
 

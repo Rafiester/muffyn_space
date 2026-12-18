@@ -146,7 +146,7 @@ defineExpose({
       class="py-12 px-4 text-center flex flex-col items-center gap-3 border-y border-[var(--cms-border-subtle)]"
     >
       <div class="space-y-1">
-        <h2 class="cms-card-title">No social links yet</h2>
+        <h3 class="cms-card-title">No social links yet</h3>
         <p class="cms-body-text">
           Add a platform to connect visitors with your other profiles.
         </p>
