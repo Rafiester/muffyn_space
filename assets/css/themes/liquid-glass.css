@@ -3,7 +3,7 @@
   --bg-app: #081433;
   --text-title: white;
   --text-body: #eff5ff;
-  --page-width: 784px;
+  --page-width: 880px;
 }
 [data-theme="fluent"] .portfolio {
   isolation: isolate;

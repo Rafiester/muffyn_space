@@ -52,24 +52,16 @@ const iconContainerStyle = computed<CSSProperties>(() => {
     </span>
     <span v-if="theme === 'clean-light' && link.featured" class="bento-label" aria-hidden="true">Featured</span>
     <div class="link-copy">
-      <h2>
-        <span v-if="link.featured" class="sr-only">Featured, </span>
-        <span>{{ link.title }}</span>
-        <span
-          v-if="isPdfLink"
-          class="inline-flex items-center gap-1 ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide align-middle border"
-          style="background-color:var(--accent-subtle);color:var(--accent-text);border-color:var(--accent-border)"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3" aria-hidden="true">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h2>
+          <span v-if="link.featured" class="sr-only">Featured, </span>
+          <span>{{ link.title }}</span>
+          <svg v-if="link.featured && theme === 'fluent'" aria-hidden="true" class="glass-star" width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+            <path d="m12 1 3.3 7 7.7 1-5.6 5.5 1.4 7.5-6.8-3.6L5.2 22l1.4-7.5L1 9l7.7-1Z"/>
           </svg>
-          PDF
-        </span>
-        <svg v-if="link.featured && theme === 'fluent'" aria-hidden="true" class="glass-star" width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
-          <path d="m12 1 3.3 7 7.7 1-5.6 5.5 1.4 7.5-6.8-3.6L5.2 22l1.4-7.5L1 9l7.7-1Z"/>
-        </svg>
-      </h2>
+        </h2>
+        <span v-if="isPdfLink" class="pdf-highlight-badge">PDF</span>
+      </div>
       <p v-if="link.description">{{ link.description }}</p>
     </div>
     <span class="link-direction" aria-hidden="true">
@@ -93,12 +85,12 @@ const iconContainerStyle = computed<CSSProperties>(() => {
       target="_blank"
       rel="noopener noreferrer"
       :style="link.featured ? { boxShadow: '0 0 0 2px var(--accent-glow)' } : {}"
-      :class="['group relative block w-full px-6 py-4 md:px-8 md:py-5 overflow-hidden transition-all duration-300 hover:scale-[1.01]',
+      :class="['group relative block w-full px-5 py-3.5 md:px-6 md:py-4 overflow-hidden transition-all duration-300 hover:scale-[1.01]',
         isElectric ? 'bg-zinc-900/90 text-white rounded-2xl border-0' : 'theme-card']"
     >
       <div v-if="link.featured" class="absolute top-0 left-0 w-2 h-full bg-[var(--accent-focus)]" />
 
-      <div class="flex items-center gap-4 relative z-10">
+      <div class="flex items-center gap-3.5 relative z-10">
         <!-- Icon Container (Omitted cleanly when No icon is selected; preserves raster logo colors) -->
         <div
           v-if="!isNoIcon"
@@ -115,40 +107,31 @@ const iconContainerStyle = computed<CSSProperties>(() => {
 
         <!-- Text Area -->
         <div class="flex-1 text-left min-w-0">
-          <div class="flex items-center gap-2">
-            <h3 class="text-base font-bold truncate leading-tight font-sans"
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h3 class="text-base font-bold leading-snug font-sans break-words"
               :class="isElectric ? 'text-zinc-100' : 'text-[var(--text-title)]'">{{ link.title }}</h3>
-            <span
-              v-if="isPdfLink"
-              class="inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 select-none border rounded-full shrink-0"
-              style="background-color:var(--accent-subtle);color:var(--accent-text);border-color:var(--accent-border)"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3" aria-hidden="true">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-              </svg>
-              PDF
-            </span>
-            <span v-if="link.featured" class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 select-none border rounded-full"
+            <span v-if="isPdfLink" class="pdf-highlight-badge">PDF</span>
+            <span v-if="link.featured" class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 select-none border rounded-full shrink-0"
               style="background-color:var(--accent-subtle);color:var(--accent-text);border-color:var(--accent-border)">
               Featured
             </span>
           </div>
-          <p class="text-xs mt-1 truncate font-sans" :class="isElectric ? 'text-zinc-400' : 'text-[var(--text-body)]'">
+          <p v-if="link.description" class="text-xs mt-1 leading-relaxed font-sans break-words" :class="isElectric ? 'text-zinc-400' : 'text-[var(--text-body)]'">
             {{ link.description }}
           </p>
         </div>
         <div class="transition-all duration-300 shrink-0 text-[var(--text-body)] group-hover:text-[var(--accent-text)] group-hover:translate-x-1"
           :style="isElectric ? { color: 'var(--accent-text)' } : {}"
+          aria-hidden="true"
         >
-          <svg 
-            xmlns="http://www.w3.org/2000/svg" 
-            viewBox="0 0 24 24" 
-            fill="none" 
-            stroke="currentColor" 
-            stroke-width="2.5" 
-            stroke-linecap="round" 
-            stroke-linejoin="round" 
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
             class="w-5 h-5"
           >
             <path d="M5 12h14" />
@@ -169,3 +152,27 @@ const iconContainerStyle = computed<CSSProperties>(() => {
     </component>
   </div>
 </template>
+
+<style scoped>
+.pdf-highlight-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 0.14rem 0.5rem;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: inherit;
+  border-radius: 22% 10% 24% 12%;
+  background: linear-gradient(
+    -2deg,
+    transparent 6%,
+    color-mix(in srgb, var(--accent-base) 26%, transparent) 11% 85%,
+    transparent 91%
+  );
+  user-select: none;
+}
+</style>

@@ -2,7 +2,7 @@
   --bg-app: #e5eddf;
   --text-title: #183426;
   --text-body: #42584a;
-  --page-width: 704px;
+  --page-width: 792px;
 }
 [data-theme="solarized"] .portfolio {
   background: radial-gradient(#264a3024 .8px, transparent 1px) 0 0 / 16px 16px;

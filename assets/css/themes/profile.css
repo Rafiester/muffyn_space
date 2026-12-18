@@ -39,8 +39,8 @@
 .destination {
   display: flex;
   align-items: center;
-  gap: clamp(.75rem, 2vw, 1.25rem);
-  padding: clamp(1rem, 3vw, 1.375rem);
+  gap: clamp(.65rem, 1.6vw, 1rem);
+  padding: clamp(.9rem, 2.5vw, 1.2rem);
   min-width: 0;
 }
 .link-symbol, .link-direction { flex: none; }

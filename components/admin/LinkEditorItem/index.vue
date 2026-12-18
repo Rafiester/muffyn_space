@@ -88,6 +88,12 @@ const selectorLogoValue = computed(() => {
   return resolvedLogo.value?.id || '';
 });
 
+const TITLE_RECOMMENDED_CHARS = 35;
+const DESCRIPTION_RECOMMENDED_CHARS = 75;
+
+const titleLength = computed(() => link.title.length);
+const descriptionLength = computed(() => link.description.length);
+
 const isPublished = computed(() => link.is_active !== false);
 const activeDocumentMeta = computed<LinkDocumentMeta | null>(
   () => draftPdf?.meta || savedDocument || null,
@@ -561,9 +567,21 @@ const handleSummaryClick = () => {
       <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
         <!-- Link Title -->
         <div class="md:col-span-6">
-          <label :for="`link-title-${link.id}`" class="cms-label">
-            Link title <span class="text-[var(--cms-rose-fg)]" aria-hidden="true">*</span>
-          </label>
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <label :for="`link-title-${link.id}`" class="cms-label !mb-0">
+              Link title <span class="text-[var(--cms-rose-fg)]" aria-hidden="true">*</span>
+            </label>
+            <span
+              :class="[
+                'cms-tabular text-[12px] leading-[16px]',
+                titleLength > TITLE_RECOMMENDED_CHARS
+                  ? 'text-[var(--cms-yellow-fg)] font-medium'
+                  : 'text-[var(--cms-text-subtle)]'
+              ]"
+            >
+              {{ titleLength }} / {{ TITLE_RECOMMENDED_CHARS }} recommended
+            </span>
+          </div>
           <input
             :id="`link-title-${link.id}`"
             ref="titleInput"
@@ -579,6 +597,9 @@ const handleSummaryClick = () => {
           />
           <p v-if="visibleTitleError" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)] mt-1">
             {{ visibleTitleError }}
+          </p>
+          <p v-else class="cms-helper-text mt-1">
+            Recommended to keep titles on one line on desktop.
           </p>
         </div>
 
@@ -705,7 +726,19 @@ const handleSummaryClick = () => {
 
         <!-- Description -->
         <div class="md:col-span-6">
-          <label :for="`link-desc-${link.id}`" class="cms-label">Description</label>
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <label :for="`link-desc-${link.id}`" class="cms-label !mb-0">Description</label>
+            <span
+              :class="[
+                'cms-tabular text-[12px] leading-[16px]',
+                descriptionLength > DESCRIPTION_RECOMMENDED_CHARS
+                  ? 'text-[var(--cms-yellow-fg)] font-medium'
+                  : 'text-[var(--cms-text-subtle)]'
+              ]"
+            >
+              {{ descriptionLength }} / {{ DESCRIPTION_RECOMMENDED_CHARS }} recommended
+            </span>
+          </div>
           <input
             :id="`link-desc-${link.id}`"
             :name="`link_desc_${link.id}`"
@@ -716,6 +749,9 @@ const handleSummaryClick = () => {
             placeholder="Add a short description"
             @input="(e) => emit('linkChange', idx, 'description', (e.target as HTMLInputElement).value)"
           />
+          <p class="cms-helper-text mt-1">
+            Recommended to keep descriptions on one line on desktop.
+          </p>
         </div>
 
         <!-- Unified Master Logo Selector -->
