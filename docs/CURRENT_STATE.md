@@ -1,8 +1,8 @@
 # Current State Handoff (`CURRENT_STATE.md`)
 
-**Phase**: Phase 2.6 — Soft Bento & Midnight Bento Redesign (**Implemented & Verified Locally**)
+**Phase**: Phase 2.7 — Searchable Icon Library & Popup Selector (**Implemented & Verified Locally**)
 
-Soft Bento (`clean-light`), Midnight Bento (`pitch-dark`), Studio Poster (`retro`), Liquid Glass (`fluent`), Field Notes (`solarized`, customizable colors), and Electric Border (`electric`) are implemented locally alongside SVG favicon sanitization, Phase 2.3 `AdminImageCropper` & externalized SSR CSS, Phase 2.4 per-link PDF upload (`cv-rafi-DDMMYYYY.pdf`) with `/file/[filename]` native viewer, and Phase 2.5 editable Logo registry + save animation. See [Theme system](THEME_SYSTEM.md).
+140 bundled WebP icons under `public/icons/` (`social/`: 72, `general/`: 30, `variants/`: 38) with automatic manifest generation (`scripts/generate-icon-manifest.mjs`, `26.52 KB` `public/icons/manifest.json`), client-side smart search with aliases/color synonyms/typo tolerance (`lib/iconSearch.ts`), reusable teleported `IconPicker` popup across Social Links, Links Manager, and Logo dialog (`components/admin/ui/IconPicker.vue`), plus CMS overrides and persisted `deleted_logo_ids`. Previously completed: Phase 2.6 Soft Bento & Midnight Bento redesign, SVG favicon sanitization, Phase 2.3 `AdminImageCropper` & externalized SSR CSS, Phase 2.4 per-link PDF upload (`cv-rafi-DDMMYYYY.pdf`) with `/file/[filename]` viewer, and Phase 2.5 editable Logo registry + save animation. See [Theme system](THEME_SYSTEM.md).
 
 **Validation Status (Phase 2.3)**:
 - **Independently verified in this session**: `npm run lint` (0 errors/warnings), `npm run typecheck` (0 errors), `npm run build` (`3.69 MB` / `860 kB` gzip), `npm run generate`, `git diff --check`, and local Node SSR fixture against `.output/server/index.mjs` (SSR HTML reduced from `66,491 B` to `9,152 B` by externalizing `58.3 kB` inline CSS via `features.inlineStyles: false`, 21 unique meta tags with 0 duplicates, conditional `twitter:site`, accurate custom `og:image` width/height/type, `data:` URI exclusion, and stripped redundant `socials` keys).

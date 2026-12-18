@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import {
-  getAllMasterLogos,
   NO_LINK_ICON,
   resolveMasterLogo,
 } from '../../../lib/logoRegistry';
@@ -19,13 +18,13 @@ import { validateLinkFields } from '../../../lib/validation';
 import type { DraftPdfEntry } from '../../../composables/useProfileData';
 import type { LinkItem, MasterLogo } from '../../../types/cms';
 import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
-import type { CmsSelectOption } from '../ui/CmsSelect.vue';
 
 const {
   link,
   idx,
   total,
   customLogos = [],
+  deletedLogoIds = [],
   savedDocument = null,
   draftPdf = null,
   expanded = false,
@@ -37,6 +36,7 @@ const {
   idx: number;
   total: number;
   customLogos?: readonly MasterLogo[];
+  deletedLogoIds?: readonly string[];
   savedDocument?: LinkDocumentMeta | null;
   draftPdf?: DraftPdfEntry | null;
   expanded?: boolean;
@@ -71,21 +71,13 @@ const stashedExternalUrl = shallowRef(!isInternalPdfPath(link.url) ? link.url : 
 const stashedPdfUrl = shallowRef(isInternalPdfPath(link.url) ? link.url : '');
 let tempPreviewUrl: string | null = null;
 
-const logoOptions = computed<CmsSelectOption[]>(() => [
-  { value: NO_LINK_ICON, label: 'No icon' },
-  ...getAllMasterLogos(customLogos).map((logo) => ({
-    value: logo.id,
-    label: logo.name,
-  })),
-]);
-
 const isNoIcon = computed(() => !link.icon || link.icon === NO_LINK_ICON);
 const resolvedLogo = computed(() =>
-  isNoIcon.value ? null : resolveMasterLogo(link.icon, customLogos)
+  isNoIcon.value ? null : resolveMasterLogo(link.icon, customLogos, deletedLogoIds)
 );
 const selectorLogoValue = computed(() => {
   if (isNoIcon.value) return NO_LINK_ICON;
-  return resolvedLogo.value?.id || '';
+  return resolvedLogo.value?.id || link.icon || '';
 });
 
 const TITLE_RECOMMENDED_CHARS = 35;
@@ -314,6 +306,7 @@ const handleSummaryClick = () => {
             v-else
             :icon="link.icon"
             :custom-logos="customLogos"
+            :deleted-logo-ids="deletedLogoIds"
             size-class="w-5 h-5"
             :stroke-width="1.8"
           />
@@ -754,51 +747,22 @@ const handleSummaryClick = () => {
           </p>
         </div>
 
-        <!-- Unified Master Logo Selector -->
+        <!-- Managed Logo Selector -->
         <div class="md:col-span-6">
           <label :for="`link-icon-preset-${link.id}`" class="cms-label">Link logo</label>
-          <AdminUiCmsSelect
+          <AdminUiLogoSelect
             :id="`link-icon-preset-${link.id}`"
             :model-value="selectorLogoValue"
-            :options="logoOptions"
+            :custom-logos="customLogos"
+            :deleted-logo-ids="deletedLogoIds"
+            allow-none
             placeholder="Select logo"
             :aria-label="`Link logo for ${displayTitle}`"
             @change="onLogoSelectChange"
-          >
-            <template v-if="!isNoIcon && selectorLogoValue" #trigger-icon>
-              <UiSocialLogoIcon
-                :icon="selectorLogoValue"
-                :custom-logos="customLogos"
-                size-class="w-5 h-5"
-                :stroke-width="1.8"
-              />
-            </template>
-
-            <template #option-icon="{ option }">
-              <svg
-                v-if="option.value === NO_LINK_ICON"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke-width="1.8"
-                stroke="currentColor"
-                class="w-5 h-5 text-[var(--cms-text-subtle)] shrink-0"
-                aria-hidden="true"
-              >
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" />
-              </svg>
-              <UiSocialLogoIcon
-                v-else
-                :icon="option.value"
-                :custom-logos="customLogos"
-                size-class="w-5 h-5"
-                :stroke-width="1.8"
-              />
-            </template>
-          </AdminUiCmsSelect>
+          />
 
           <p class="cms-helper-text mt-1.5">
-            Manage available logos in
+            Manage custom logos in
             <button
               type="button"
               class="cms-btn-link !p-0 !min-h-0 !text-[13px] inline font-medium"

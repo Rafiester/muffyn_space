@@ -73,8 +73,9 @@ export interface SocialsMap {
   field_notes?: Partial<FieldNotesColors> | null;
   link_documents?: LinkDocumentsMap | null;
   logos_initialized?: boolean | null;
+  deleted_logo_ids?: string[] | null;
   custom_logos?: MasterLogo[] | null;
-  [key: string]: SocialCard | MasterLogo[] | Partial<FieldNotesColors> | LinkDocumentsMap | string | number | boolean | null | undefined;
+  [key: string]: SocialCard | MasterLogo[] | Partial<FieldNotesColors> | LinkDocumentsMap | string[] | string | number | boolean | null | undefined;
 }
 
 export interface ProfileData {
@@ -89,6 +90,7 @@ export interface ProfileData {
   fieldNotes?: FieldNotesColors;
   linkDocuments?: LinkDocumentsMap;
   logosInitialized?: boolean;
+  deletedLogoIds?: string[];
   accentColor?: string;
   /** @deprecated Legacy alias preserved for backward compatibility with existing data */
   electricAccentColor?: string;

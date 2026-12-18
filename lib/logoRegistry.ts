@@ -1,3 +1,4 @@
+import { deriveBundledIconName, isBundledIconId, resolveBundledIconPath } from './iconLibrary';
 import { isSafeImageSrc } from './validation';
 import type { LinkItem, MasterLogo, SocialCard, SocialsMap } from '../types/cms';
 
@@ -121,6 +122,17 @@ export function normalizeCustomLogos(raw: unknown): MasterLogo[] {
       continue;
     }
 
+    if (isBundledIconId(id)) {
+      seenIds.add(id);
+      result.push({
+        id,
+        name,
+        source: 'custom',
+        image: resolveBundledIconPath(id) || undefined,
+      });
+      continue;
+    }
+
     const resolvedIconKey = iconKey && BUILTIN_LOGO_SHAPES[iconKey]
       ? iconKey
       : BUILTIN_LOGO_SHAPES[id.toLowerCase()]
@@ -168,15 +180,32 @@ export function getAllMasterLogos(logos: readonly MasterLogo[]): MasterLogo[] {
 export function resolveMasterLogo(
   iconOrId: string | undefined | null,
   logos: readonly MasterLogo[] = [],
+  deletedLogoIds: readonly string[] = [],
 ): MasterLogo | null {
   const key = (iconOrId ?? '').trim();
   if (!key || key === NO_LINK_ICON) return null;
+
+  if (deletedLogoIds.length > 0 && deletedLogoIds.includes(key)) {
+    return null;
+  }
 
   const lowerKey = key.toLowerCase();
   const matched = logos.find(
     (item) => item.id === key || item.id.toLowerCase() === lowerKey,
   );
   if (matched) return matched;
+
+  if (isBundledIconId(key)) {
+    const path = resolveBundledIconPath(key);
+    if (path) {
+      return {
+        id: key,
+        name: deriveBundledIconName(key),
+        source: 'custom',
+        image: path,
+      };
+    }
+  }
 
   if (isSafeImageSrc(key)) {
     const byImage = logos.find((item) => item.image === key);
@@ -300,6 +329,45 @@ export function migrateLinkInlineImages(
   });
 
   return { links: nextLinks, customLogos };
+}
+
+/**
+ * Promotes any direct bundled icon library references (`lib:...`) used by
+ * existing social cards or links into managed MasterLogo records so they
+ * appear in Settings -> Logo and LogoSelect dropdowns without duplicates.
+ */
+export function ensureManagedBundledLogos(
+  socials: SocialsMap | undefined,
+  links: readonly LinkItem[],
+  existingLogos: readonly MasterLogo[],
+  deletedLogoIds: readonly string[] = [],
+): MasterLogo[] {
+  const deletedSet = new Set(deletedLogoIds);
+  const byId = new Set(existingLogos.map((logo) => logo.id));
+  const next = [...existingLogos];
+
+  const promote = (rawId: string | undefined | null) => {
+    const id = (rawId ?? '').trim();
+    if (!id || !isBundledIconId(id) || deletedSet.has(id) || byId.has(id)) return;
+    const path = resolveBundledIconPath(id);
+    if (!path) return;
+    byId.add(id);
+    next.push({
+      id,
+      name: deriveBundledIconName(id),
+      source: 'custom',
+      image: path,
+    });
+  };
+
+  for (const [, card] of getSocialCardEntries(socials)) {
+    promote(card.logoId || card.icon);
+  }
+  for (const link of links) {
+    promote(link.icon);
+  }
+
+  return next;
 }
 
 /**

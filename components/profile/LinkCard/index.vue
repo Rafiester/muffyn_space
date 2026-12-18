@@ -15,6 +15,7 @@ const props = defineProps<{
   accentColor?: string;
   electricAccentColor?: string;
   customLogos?: readonly MasterLogo[];
+  deletedLogoIds?: readonly string[];
 }>();
 
 const isElectric = computed(() => props.theme === 'electric');
@@ -29,7 +30,7 @@ const resolvedAccent = computed<string>(() =>
 const isNoIcon = computed(() => !props.link.icon || props.link.icon === NO_LINK_ICON);
 const isCustomImage = computed(() => {
   if (isNoIcon.value) return false;
-  const resolved = resolveMasterLogo(props.link.icon, props.customLogos || []);
+  const resolved = resolveMasterLogo(props.link.icon, props.customLogos || [], props.deletedLogoIds || []);
   return resolved?.source === 'custom' || isSafeImageSrc(props.link.icon);
 });
 
@@ -48,7 +49,7 @@ const iconContainerStyle = computed<CSSProperties>(() => {
   <a v-if="!classic" class="destination" :class="{ featured: link.featured }"
     :href="safeHref" target="_blank" rel="noopener noreferrer">
     <span class="link-symbol" v-if="!isNoIcon && (theme !== 'retro' || isCustomImage)">
-      <UiSocialLogoIcon :icon="link.icon" :custom-logos="customLogos || []" size-class="w-7 h-7" :stroke-width="2" />
+      <UiSocialLogoIcon :icon="link.icon" :custom-logos="customLogos || []" :deleted-logo-ids="deletedLogoIds || []" size-class="w-7 h-7" :stroke-width="2" />
     </span>
     <div class="link-copy">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -99,6 +100,7 @@ const iconContainerStyle = computed<CSSProperties>(() => {
           <UiSocialLogoIcon
             :icon="link.icon"
             :custom-logos="customLogos || []"
+            :deleted-logo-ids="deletedLogoIds || []"
             size-class="w-5 h-5"
             :stroke-width="2"
           />

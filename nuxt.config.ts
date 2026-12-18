@@ -1,8 +1,21 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { generateIconManifest } from './scripts/generate-icon-manifest.mjs';
+
 const isrBypassToken = (process.env.NUXT_ISR_BYPASS_TOKEN || '').trim();
 
 export default defineNuxtConfig({
   devtools: { enabled: false },
+  hooks: {
+    'build:before': () => {
+      generateIconManifest({ quiet: true });
+    },
+    'builder:watch': (_event, filePath) => {
+      const normalized = filePath.replace(/\\/g, '/').toLowerCase();
+      if (normalized.includes('public/icons/') && normalized.endsWith('.webp')) {
+        generateIconManifest({ quiet: true });
+      }
+    },
+  },
   css: ['~/assets/css/globals.css'],
   postcss: {
     plugins: {
@@ -59,6 +72,16 @@ export default defineNuxtConfig({
     '/fonts/**': {
       headers: {
         'Cache-Control': 'public, max-age=31536000, immutable',
+      },
+    },
+    '/icons/manifest.json': {
+      headers: {
+        'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+      },
+    },
+    '/icons/**': {
+      headers: {
+        'Cache-Control': 'public, max-age=604800, stale-while-revalidate=2592000',
       },
     },
     '/th3w3b4dm1n': {

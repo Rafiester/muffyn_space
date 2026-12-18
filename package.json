@@ -8,8 +8,12 @@
     "npm": ">=10.0.0"
   },
   "scripts": {
+    "icons:manifest": "node scripts/generate-icon-manifest.mjs",
+    "predev": "node scripts/generate-icon-manifest.mjs",
     "dev": "nuxt dev",
+    "prebuild": "node scripts/generate-icon-manifest.mjs",
     "build": "nuxt build",
+    "pregenerate": "node scripts/generate-icon-manifest.mjs",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",

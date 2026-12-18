@@ -12,20 +12,28 @@ import type { MasterLogo } from '../../types/cms';
 const {
   icon,
   customLogos = [],
+  deletedLogoIds = [],
   sizeClass = 'w-[18px] h-[18px]',
   strokeWidth = 1.8,
   alt = '',
 } = defineProps<{
   icon?: string | null;
   customLogos?: readonly MasterLogo[];
+  deletedLogoIds?: readonly string[];
   sizeClass?: string;
   strokeWidth?: number | string;
   alt?: string;
 }>();
 
-const resolved = computed(() => resolveMasterLogo(icon, customLogos));
+const isDeleted = computed(() => {
+  const key = (icon ?? '').trim();
+  return Boolean(key && deletedLogoIds.length > 0 && deletedLogoIds.includes(key));
+});
+
+const resolved = computed(() => (isDeleted.value ? null : resolveMasterLogo(icon, customLogos, deletedLogoIds)));
 
 const customImageSrc = computed(() => {
+  if (isDeleted.value) return null;
   if (resolved.value?.source === 'custom' && resolved.value.image && isSafeImageSrc(resolved.value.image)) {
     return resolved.value.image;
   }

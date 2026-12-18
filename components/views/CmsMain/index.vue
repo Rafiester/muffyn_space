@@ -302,7 +302,7 @@ const handleSocialCardsUpdate = (cards: SocialCard[]) => {
 
 let customLogoSeq = 0;
 
-const handleAddCustomLogo = (payload: { name: string; image: string }) => {
+const handleAddCustomLogo = (payload: { name: string; image: string }, onCreated?: (id: string) => void): string => {
   saveError.value = false;
   clearSaveSuccess();
   profile.value = { ...profile.value, logosInitialized: true };
@@ -316,12 +316,28 @@ const handleAddCustomLogo = (payload: { name: string; image: string }) => {
       image: payload.image,
     },
   ];
+  onCreated?.(id);
+  return id;
 };
 
 const handleUpdateCustomLogo = (payload: { id: string; name: string; image?: string }) => {
   saveError.value = false;
   clearSaveSuccess();
   profile.value = { ...profile.value, logosInitialized: true };
+  const exists = customLogos.value.some((item) => item.id === payload.id);
+  if (!exists) {
+    // Save override for bundled icon without modifying static assets
+    customLogos.value = [
+      ...customLogos.value,
+      {
+        id: payload.id,
+        name: payload.name,
+        source: 'custom',
+        ...(payload.image ? { image: payload.image } : {}),
+      },
+    ];
+    return;
+  }
   customLogos.value = customLogos.value.map((item) => {
     if (item.id !== payload.id) return item;
     if (payload.image) {
@@ -342,7 +358,13 @@ const handleUpdateCustomLogo = (payload: { id: string; name: string; image?: str
 const handleDeleteCustomLogo = (id: string) => {
   saveError.value = false;
   clearSaveSuccess();
-  profile.value = { ...profile.value, logosInitialized: true };
+  const prevDeleted = profile.value.deletedLogoIds || [];
+  const nextDeleted = prevDeleted.includes(id) ? prevDeleted : [...prevDeleted, id];
+  profile.value = {
+    ...profile.value,
+    logosInitialized: true,
+    deletedLogoIds: nextDeleted,
+  };
   customLogos.value = customLogos.value.filter((item) => item.id !== id);
 };
 
@@ -987,6 +1009,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
               ref="socialsEditor"
               :socials="profile.socials"
               :custom-logos="customLogos"
+              :deleted-logo-ids="profile.deletedLogoIds || []"
               @update-cards="handleSocialCardsUpdate"
             />
           </section>
@@ -1007,6 +1030,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
             ref="linksManager"
             :links="links"
             :custom-logos="customLogos"
+            :deleted-logo-ids="profile.deletedLogoIds || []"
             :link-documents="profile.linkDocuments || {}"
             :draft-pdfs="draftPdfs"
             :saving="saving"

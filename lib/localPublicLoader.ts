@@ -38,7 +38,7 @@ export function filterReferencedCustomLogos(
   const referencedIds = new Set<string>();
 
   for (const [, card] of extractSocialCards(profile.socials)) {
-    const logo = resolveMasterLogo(card.logoId || card.icon, customLogos);
+    const logo = resolveMasterLogo(card.logoId || card.icon, customLogos, profile.deletedLogoIds || []);
     if (logo?.source === 'custom') {
       referencedIds.add(logo.id);
     }
@@ -46,7 +46,7 @@ export function filterReferencedCustomLogos(
 
   for (const link of links) {
     if (!link.icon || link.icon === NO_LINK_ICON) continue;
-    const logo = resolveMasterLogo(link.icon, customLogos);
+    const logo = resolveMasterLogo(link.icon, customLogos, profile.deletedLogoIds || []);
     if (logo?.source === 'custom') {
       referencedIds.add(logo.id);
     }
@@ -105,7 +105,7 @@ export function loadLocalPublicPayload(): PublicSpacePayload {
 
   const migratedSocials = migrateSocialInlineImages(cleanedSocials, baseLogos);
   const migratedLinks = migrateLinkInlineImages(baseLinks, migratedSocials.customLogos);
-  const { custom_logos: _omitted, ...publicSocials } = migratedSocials.socials;
+  const { custom_logos: _omitted, deleted_logo_ids: _omittedDel, ...publicSocials } = migratedSocials.socials;
 
   const cleanProfile: ProfileData = {
     ...profile,

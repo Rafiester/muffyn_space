@@ -15,6 +15,7 @@ import {
   writeLocalStorageJson,
 } from '../lib/dataNormalizer';
 import {
+  ensureManagedBundledLogos,
   getSocialCardEntries,
   migrateLinkInlineImages,
   migrateSocialInlineImages,
@@ -26,6 +27,7 @@ import { normalizePublicFont } from '../lib/publicFonts';
 import { formatTwitterSiteTag, validateTwitterUsername } from '../lib/seo';
 import { getSupabaseClient } from '../lib/supabase';
 import { normalizeGlass } from '../lib/liquidGlass';
+import { normalizeDeletedLogoIds } from '../lib/iconLibrary';
 import { normalizeFieldNotes } from '../lib/fieldNotes';
 import { wallpaperStore } from '../lib/wallpaperStore';
 import {
@@ -135,6 +137,7 @@ function buildDbSocialsPayload(
     field_notes: normalizeFieldNotes(profile.fieldNotes),
     link_documents: normalizeLinkDocuments(profile.linkDocuments),
     logos_initialized: Boolean(profile.logosInitialized),
+    deleted_logo_ids: normalizeDeletedLogoIds(profile.deletedLogoIds),
     custom_logos: sanitizedLogos,
   };
 }
@@ -164,6 +167,12 @@ export function useProfileData() {
     const cleanedSocials = stripEmptySocialSlots(profile.socials);
     const migratedSocials = migrateSocialInlineImages(cleanedSocials, baseCustomLogos);
     const migratedLinks = migrateLinkInlineImages(rawLinks, migratedSocials.customLogos);
+    const managedLogos = ensureManagedBundledLogos(
+      migratedSocials.socials,
+      migratedLinks.links,
+      migratedLinks.customLogos,
+      profile.deletedLogoIds || [],
+    );
     // Keep custom_logos out of profile.socials state to avoid duplicating payloads in cms-profile
     const { custom_logos: _discarded, ...restSocials } = migratedSocials.socials;
     return {
@@ -172,7 +181,7 @@ export function useProfileData() {
         socials: restSocials,
       },
       links: migratedLinks.links,
-      customLogos: migratedLinks.customLogos,
+      customLogos: managedLogos,
     };
   };
 
@@ -402,6 +411,7 @@ export function useProfileData() {
       liquidGlass: normalizeGlass(profile.liquidGlass),
       fieldNotes: normalizeFieldNotes(profile.fieldNotes),
       linkDocuments: prunedDocs,
+      deletedLogoIds: normalizeDeletedLogoIds(profile.deletedLogoIds),
       accentColor: normalizedAccent,
     };
 

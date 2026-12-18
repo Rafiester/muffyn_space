@@ -27,7 +27,7 @@ const socialEntries = computed<[string, SocialCard][]>(() =>
 );
 
 const getPlatformAriaLabel = (cardData: SocialCard, cardKey: string) => {
-  const logo = resolveMasterLogo(cardData.logoId || cardData.icon, props.customLogos || []);
+  const logo = resolveMasterLogo(cardData.logoId || cardData.icon, props.customLogos || [], props.profile.deletedLogoIds || []);
   return `${props.profile.name}'s ${logo?.name || cardKey}`;
 };
 </script>
@@ -76,6 +76,7 @@ const getPlatformAriaLabel = (cardData: SocialCard, cardKey: string) => {
               <UiSocialLogoIcon
                 :icon="cardData.logoId || cardData.icon"
                 :custom-logos="customLogos || []"
+                :deleted-logo-ids="profile.deletedLogoIds || []"
                 size-class="w-[25px] h-[25px]"
                 :stroke-width="2"
               />

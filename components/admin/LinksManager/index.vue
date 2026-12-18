@@ -8,6 +8,7 @@ import AdminLinkEditorItem from '../LinkEditorItem/index.vue';
 const props = defineProps<{
   links: LinkItem[];
   customLogos?: readonly MasterLogo[];
+  deletedLogoIds?: readonly string[];
   linkDocuments?: LinkDocumentsMap;
   draftPdfs?: DraftPdfsMap;
   saving?: boolean;
@@ -254,6 +255,7 @@ onBeforeUnmount(() => {
           :idx="idx"
           :total="links.length"
           :custom-logos="customLogos || []"
+          :deleted-logo-ids="deletedLogoIds || []"
           :saved-document="linkDocuments?.[link.id] || null"
           :draft-pdf="draftPdfs?.[link.id] || null"
           :expanded="expandedLinkId === link.id"

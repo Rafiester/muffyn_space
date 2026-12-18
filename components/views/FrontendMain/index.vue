@@ -373,6 +373,7 @@ onBeforeUnmount(() => {
           :theme="theme"
           :accentColor="accentColor"
           :customLogos="customLogos"
+          :deletedLogoIds="profile?.deletedLogoIds || []"
         />
       </section>
     </main>

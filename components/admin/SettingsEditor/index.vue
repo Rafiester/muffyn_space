@@ -615,148 +615,136 @@ onMounted(() => {
           </p>
         </div>
 
-        <div class="space-y-5 w-full min-w-0">
-          <div>
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-              <label class="cms-label !mb-0" for="social-title">Social title</label>
-              <span class="cms-tabular cms-supporting-text">
-                {{ (settings.socialTitle || '').length }} / 60 recommended
-              </span>
+        <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-6 items-start w-full min-w-0">
+          <!-- Left Column (60%): Social Sharing Form Controls -->
+          <div class="space-y-4 w-full min-w-0">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <label class="cms-label !mb-0" for="social-title">Social title</label>
+                <span class="cms-tabular cms-supporting-text">
+                  {{ (settings.socialTitle || '').length }} / 60 recommended
+                </span>
+              </div>
+              <input
+                id="social-title"
+                name="social_title"
+                type="text"
+                autocomplete="off"
+                :value="settings.socialTitle || ''"
+                class="cms-input"
+                placeholder="Use meta title"
+                @input="(e) => emit('change', 'socialTitle', (e.target as HTMLInputElement).value)"
+              />
             </div>
-            <input
-              id="social-title"
-              name="social_title"
-              type="text"
-              autocomplete="off"
-              :value="settings.socialTitle || ''"
-              class="cms-input"
-              placeholder="Use meta title"
-              @input="(e) => emit('change', 'socialTitle', (e.target as HTMLInputElement).value)"
-            />
-          </div>
 
-          <div>
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-              <label class="cms-label !mb-0" for="social-description">Social description</label>
-              <span class="cms-tabular cms-supporting-text">
-                {{ (settings.socialDescription || '').length }} / 160 recommended
-              </span>
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <label class="cms-label !mb-0" for="social-description">Social description</label>
+                <span class="cms-tabular cms-supporting-text">
+                  {{ (settings.socialDescription || '').length }} / 160 recommended
+                </span>
+              </div>
+              <textarea
+                id="social-description"
+                name="social_description"
+                rows="3"
+                :value="settings.socialDescription || ''"
+                class="cms-input resize-y min-h-[88px]"
+                placeholder="Use meta description"
+                @input="(e) => emit('change', 'socialDescription', (e.target as HTMLTextAreaElement).value)"
+              />
+              <p class="cms-helper-text mt-1.5">
+                Leave empty to use your SEO meta description ({{ socialPreviewDescFallback.length }} characters).
+              </p>
             </div>
-            <textarea
-              id="social-description"
-              name="social_description"
-              rows="3"
-              :value="settings.socialDescription || ''"
-              class="cms-input resize-y min-h-[92px]"
-              placeholder="Use meta description"
-              @input="(e) => emit('change', 'socialDescription', (e.target as HTMLTextAreaElement).value)"
-            />
-            <p class="cms-helper-text mt-1.5">
-              Leave empty to use your SEO meta description ({{ socialPreviewDescFallback.length }} characters).
-            </p>
-          </div>
 
-          <div>
-            <label class="cms-label" for="social-twitter-username">Twitter / X username</label>
-            <input
-              id="social-twitter-username"
-              name="twitter_username"
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              maxlength="16"
-              :value="settings.twitterUsername || ''"
-              :class="['cms-input', !twitterUsernameCheck.valid ? 'cms-input-error' : '']"
-              placeholder="@username"
-              :aria-invalid="!twitterUsernameCheck.valid"
-              @input="(e) => emit('change', 'twitterUsername', (e.target as HTMLInputElement).value)"
-              @blur="handleTwitterBlur"
-            />
-            <p v-if="!twitterUsernameCheck.valid" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)] mt-1.5">
-              {{ twitterUsernameCheck.reason }}
-            </p>
-            <p v-else class="cms-helper-text mt-1.5">
-              Optional. Enter with or without <code class="font-mono text-[11px]">@</code> to emit <code class="font-mono text-[11px]">twitter:site</code> attribution.
-            </p>
-          </div>
+            <div>
+              <label class="cms-label" for="social-twitter-username">Twitter / X username</label>
+              <input
+                id="social-twitter-username"
+                name="twitter_username"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="16"
+                :value="settings.twitterUsername || ''"
+                :class="['cms-input', !twitterUsernameCheck.valid ? 'cms-input-error' : '']"
+                placeholder="@username"
+                :aria-invalid="!twitterUsernameCheck.valid"
+                @input="(e) => emit('change', 'twitterUsername', (e.target as HTMLInputElement).value)"
+                @blur="handleTwitterBlur"
+              />
+              <p v-if="!twitterUsernameCheck.valid" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)] mt-1.5">
+                {{ twitterUsernameCheck.reason }}
+              </p>
+              <p v-else class="cms-helper-text mt-1.5">
+                Optional. Enter with or without <code class="font-mono text-[11px]">@</code> to emit <code class="font-mono text-[11px]">twitter:site</code> attribution.
+              </p>
+            </div>
 
-          <!-- Social Preview Image -->
-          <div class="space-y-3">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <!-- Social Preview Image Controls (no duplicate thumbnail) -->
+            <div class="space-y-2 pt-1">
               <label class="cms-label !mb-0" for="social-image-upload-btn">Social preview image</label>
+              <div class="flex flex-wrap items-center gap-2">
+                <input
+                  id="social-image-upload"
+                  ref="socialImageInput"
+                  hidden
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  @change="handleSocialImageInput"
+                />
+                <button
+                  id="social-image-upload-btn"
+                  type="button"
+                  class="cms-btn cms-btn-secondary w-full sm:w-auto"
+                  @click="socialImageInputRef?.click()"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-[var(--cms-primary-text)]" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                  </svg>
+                  <span>{{ settings.socialImageUrl ? 'Change image' : 'Upload image' }}</span>
+                </button>
+
+                <button
+                  v-if="settings.socialImageUrl"
+                  type="button"
+                  class="cms-btn cms-btn-danger-subtle w-full sm:w-auto"
+                  @click="showRemoveSocialImageConfirm = true"
+                >
+                  Remove image
+                </button>
+              </div>
+
+              <p class="text-[12px] leading-[16px] text-[var(--cms-text-secondary)]">
+                1200 × 630 px recommended · PNG or JPG · Max 2 MB
+              </p>
+
+              <p v-if="socialImageDimensionNote" class="text-[13px] leading-[20px] font-normal text-[var(--cms-yellow-fg)]">
+                {{ socialImageDimensionNote }}
+              </p>
+
+              <p v-if="socialImageError" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)]">
+                {{ socialImageError }}
+              </p>
+            </div>
+          </div>
+
+          <!-- Right Column (40%): Dedicated Live Social Sharing Preview Card -->
+          <div class="w-full min-w-0 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[13px] leading-[18px] font-medium text-[var(--cms-text-secondary)]">
+                Social sharing preview
+              </span>
               <AdminUiCmsBadge v-if="settings.socialImageUrl && isSafeImageSrc(settings.socialImageUrl)" tone="mint" dot>
                 Custom image
               </AdminUiCmsBadge>
               <AdminUiCmsBadge v-else tone="neutral">
-                Default fallback
+                Default image
               </AdminUiCmsBadge>
             </div>
 
-            <div class="flex flex-col sm:flex-row items-start gap-5">
-              <div class="w-full sm:w-[220px] aspect-[1200/630] rounded-[var(--cms-radius-nav)] bg-[var(--cms-canvas)] border border-[var(--cms-border-subtle)] overflow-hidden shrink-0">
-                <img
-                  :src="socialPreviewImage"
-                  alt="Social sharing preview image"
-                  width="220"
-                  height="116"
-                  class="w-full h-full object-cover"
-                />
-              </div>
-
-              <div class="flex-1 w-full space-y-2.5">
-                <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
-                  <input
-                    id="social-image-upload"
-                    ref="socialImageInput"
-                    hidden
-                    type="file"
-                    accept="image/png,image/jpeg"
-                    @change="handleSocialImageInput"
-                  />
-                  <button
-                    id="social-image-upload-btn"
-                    type="button"
-                    class="cms-btn cms-btn-secondary w-full sm:w-auto"
-                    @click="socialImageInputRef?.click()"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-[var(--cms-primary-text)]" aria-hidden="true">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
-                    </svg>
-                    <span>{{ settings.socialImageUrl ? 'Change image' : 'Upload image' }}</span>
-                  </button>
-
-                  <button
-                    v-if="settings.socialImageUrl"
-                    type="button"
-                    class="cms-btn cms-btn-danger-subtle w-full sm:w-auto"
-                    @click="showRemoveSocialImageConfirm = true"
-                  >
-                    Remove image
-                  </button>
-                </div>
-
-                <p class="cms-helper-text">
-                  Recommended size 1200 × 630 px. PNG or JPG up to 2&nbsp;MB.
-                </p>
-
-                <p v-if="socialImageDimensionNote" class="text-[13px] leading-[20px] font-normal text-[var(--cms-yellow-fg)]">
-                  {{ socialImageDimensionNote }}
-                </p>
-
-                <p v-if="socialImageError" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)]">
-                  {{ socialImageError }}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Lightweight Social Sharing Preview -->
-          <div class="w-full p-4 sm:p-5 rounded-[8px] bg-[var(--cms-canvas)] border border-[var(--cms-border-subtle)] space-y-3">
-            <div class="text-[12px] leading-[16px] font-medium text-[var(--cms-text-subtle)]">
-              Social sharing preview
-            </div>
-
-            <div class="max-w-md rounded-[8px] overflow-hidden bg-[var(--cms-surface)] border border-[var(--cms-border-subtle)]">
+            <div class="w-full rounded-[8px] overflow-hidden bg-[var(--cms-surface)] border border-[var(--cms-border-subtle)]">
               <div class="aspect-[1200/630] w-full bg-[var(--cms-surface-subtle)] border-b border-[var(--cms-border-subtle)] overflow-hidden">
                 <img
                   :src="socialPreviewImage"
@@ -1176,6 +1164,7 @@ onMounted(() => {
     >
       <AdminMasterLogoManager
         :custom-logos="customLogos"
+        :deleted-logo-ids="profile.deletedLogoIds || []"
         :socials="socials"
         :links="links"
         @add-logo="(payload) => emit('addLogo', payload)"

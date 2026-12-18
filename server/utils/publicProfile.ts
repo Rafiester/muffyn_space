@@ -76,6 +76,7 @@ function buildPublicPayload(
     field_notes: _fn,
     link_documents: _ld,
     logos_initialized: _li,
+    deleted_logo_ids: _dli,
     ...publicSocials
   } = migratedSocials.socials;
   const trimmedGlass =

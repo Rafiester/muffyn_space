@@ -1,36 +1,34 @@
 <script setup lang="ts">
 import { computed, nextTick, shallowRef } from 'vue';
 import {
-  getAllMasterLogos,
   getSocialCardEntries,
   resolveMasterLogo,
 } from '../../../lib/logoRegistry';
 import { validateExternalUrl } from '../../../lib/validation';
 import type { MasterLogo, SocialCard, SocialsMap } from '../../../types/cms';
-import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
-import type CmsSelect from '../ui/CmsSelect.vue';
-import type { CmsSelectOption } from '../ui/CmsSelect.vue';
+import type AdminUiLogoSelect from '../ui/LogoSelect.vue';
 
 const MAX_SOCIAL_LINKS = 4;
 
 const props = defineProps<{
   socials: SocialsMap;
   customLogos: readonly MasterLogo[];
+  deletedLogoIds?: readonly string[];
 }>();
 
 const emit = defineEmits<{
   (e: 'updateCards', cards: SocialCard[]): void;
 }>();
 
-type SelectInstance = InstanceType<typeof CmsSelect>;
+type PickerInstance = InstanceType<typeof AdminUiLogoSelect>;
 
 const forceValidation = shallowRef(false);
-const selectRefs = new Map<number, SelectInstance>();
+const selectRefs = new Map<number, PickerInstance>();
 const urlInputRefs = new Map<number, HTMLInputElement>();
 
 const setSelectRef = (index: number, el: unknown) => {
-  if (el && typeof (el as SelectInstance).focus === 'function') {
-    selectRefs.set(index, el as SelectInstance);
+  if (el && typeof (el as PickerInstance).focus === 'function') {
+    selectRefs.set(index, el as PickerInstance);
   } else {
     selectRefs.delete(index);
   }
@@ -48,24 +46,15 @@ const rows = computed<SocialCard[]>(() =>
   getSocialCardEntries(props.socials).map(([, card]) => card)
 );
 
-const allLogos = computed(() => getAllMasterLogos(props.customLogos));
-
-const platformOptions = computed<CmsSelectOption[]>(() =>
-  allLogos.value.map((logo) => ({
-    value: logo.id,
-    label: logo.name,
-  }))
-);
-
 const getRowLogoId = (card: SocialCard): string => {
   const candidate = (card.logoId || card.icon || '').trim();
-  const resolved = resolveMasterLogo(candidate, props.customLogos);
+  const resolved = resolveMasterLogo(candidate, props.customLogos, props.deletedLogoIds || []);
   return resolved ? resolved.id : candidate;
 };
 
 const getPlatformName = (card: SocialCard): string => {
   const candidate = (card.logoId || card.icon || '').trim();
-  return resolveMasterLogo(candidate, props.customLogos)?.name || (candidate ? 'Fallback icon' : '');
+  return resolveMasterLogo(candidate, props.customLogos, props.deletedLogoIds || [])?.name || (candidate ? 'Fallback icon' : '');
 };
 
 const getPlatformError = (card: SocialCard): string | null => {
@@ -182,33 +171,16 @@ defineExpose({
         >
           <!-- Platform Logo Selector (Col 1 Row 1) -->
           <div class="col-start-1 row-start-1 min-w-0">
-            <AdminUiCmsSelect
+            <AdminUiLogoSelect
               :ref="(el) => setSelectRef(index, el)"
               :model-value="getRowLogoId(row)"
-              :options="platformOptions"
-              placeholder="Select platform"
+              :custom-logos="customLogos"
+              :deleted-logo-ids="deletedLogoIds || []"
+              placeholder="Select logo"
               :error="Boolean(getPlatformError(row))"
-              :aria-label="`Platform for social link ${index + 1}`"
+              :aria-label="`Platform logo for social link ${index + 1}`"
               @change="(val) => handlePlatformChange(index, val)"
-            >
-              <template v-if="getRowLogoId(row)" #trigger-icon>
-                <UiSocialLogoIcon
-                  :icon="getRowLogoId(row)"
-                  :custom-logos="customLogos"
-                  size-class="w-5 h-5"
-                  :stroke-width="1.8"
-                />
-              </template>
-
-              <template #option-icon="{ option }">
-                <UiSocialLogoIcon
-                  :icon="option.value"
-                  :custom-logos="customLogos"
-                  size-class="w-5 h-5"
-                  :stroke-width="1.8"
-                />
-              </template>
-            </AdminUiCmsSelect>
+            />
 
             <p
               v-if="getPlatformError(row)"

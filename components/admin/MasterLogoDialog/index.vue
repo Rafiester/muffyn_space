@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { shallowRef, watch, nextTick, onBeforeUnmount, useId, useTemplateRef } from 'vue';
 import { useCmsTheme } from '../../../composables/useCmsTheme';
-import { isSafeImageSrc, validateImageFile } from '../../../lib/validation';
-import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
+import { isBundledIconId, resolveBundledIconPath, type IconPickerItem } from '../../../lib/iconLibrary';
+import { isSafeImageSrc } from '../../../lib/validation';
 
 import type { MasterLogo } from '../../../types/cms';
 
 const {
   open,
   logo = null,
+  customLogos = [],
+  deletedLogoIds = [],
 } = defineProps<{
   open: boolean;
   logo?: MasterLogo | null;
+  customLogos?: readonly MasterLogo[];
+  deletedLogoIds?: readonly string[];
 }>();
 
 const emit = defineEmits<{
@@ -22,9 +26,9 @@ const emit = defineEmits<{
 const titleId = useId();
 const { cmsTheme } = useCmsTheme();
 const nameInputRef = useTemplateRef<HTMLInputElement>('nameInput');
-const fileInputRef = useTemplateRef<HTMLInputElement>('fileInput');
 
 const platformName = shallowRef('');
+const selectedIconId = shallowRef('');
 const imageData = shallowRef('');
 const nameError = shallowRef('');
 const imageError = shallowRef('');
@@ -34,6 +38,7 @@ let previousFocusedEl: HTMLElement | null = null;
 
 const resetForm = () => {
   platformName.value = logo?.name || '';
+  selectedIconId.value = logo?.id || '';
   imageData.value = logo?.image && isSafeImageSrc(logo.image) ? logo.image : '';
   nameError.value = '';
   imageError.value = '';
@@ -73,40 +78,33 @@ onBeforeUnmount(() => {
   }
 });
 
-const handleFileSelected = async (e: Event) => {
-  const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = '';
-  if (!file) return;
-
+const handlePickerChange = (iconId: string, item?: IconPickerItem) => {
   imageError.value = '';
-  try {
-    const check = await validateImageFile(file, {
-      maxBytes: 100 * 1024,
-      minDimension: 8,
-      maxDimension: 2048,
-    });
-
-    if (!check.valid) {
-      imageError.value = check.reason || 'Invalid image file.';
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string' && isSafeImageSrc(reader.result)) {
-        imageData.value = reader.result;
-      } else {
-        imageError.value = 'Unsupported image data format.';
-      }
-    };
-    reader.onerror = () => {
-      imageError.value = 'Could not read selected image file.';
-    };
-    reader.readAsDataURL(file);
-  } catch {
-    imageError.value = 'Could not validate selected image file.';
+  selectedIconId.value = iconId;
+  if (item?.image && isSafeImageSrc(item.image)) {
+    imageData.value = item.image;
+  } else if (isBundledIconId(iconId)) {
+    imageData.value = resolveBundledIconPath(iconId) || '';
+  } else {
+    imageData.value = '';
   }
+  if (!platformName.value.trim() && item?.name) {
+    platformName.value = item.name;
+  }
+};
+
+const handlePickerUpload = (
+  payload: { name: string; image: string },
+  onCreated: (id: string) => void,
+) => {
+  imageError.value = '';
+  imageData.value = payload.image;
+  if (!platformName.value.trim()) {
+    platformName.value = payload.name;
+  }
+  const previewId = logo?.id || 'pending-upload';
+  selectedIconId.value = previewId;
+  onCreated(previewId);
 };
 
 const handleSubmit = () => {
@@ -122,7 +120,7 @@ const handleSubmit = () => {
 
   const hasBuiltinVector = Boolean(logo?.id && logo.source === 'builtin' && !imageData.value);
   if (!hasBuiltinVector && (!imageData.value || !isSafeImageSrc(imageData.value))) {
-    imageError.value = 'Please upload a valid logo image (PNG, JPG, or WebP up to 100 KB).';
+    imageError.value = 'Please choose an icon or upload a valid image (PNG, JPG, or WebP up to 100 KB).';
   }
 
   if (nameError.value || imageError.value) {
@@ -200,53 +198,25 @@ const handleSubmit = () => {
             </div>
 
             <div>
-              <label for="master-logo-file" class="cms-label">
+              <label for="master-logo-picker" class="cms-label">
                 Logo image <span class="text-[var(--cms-rose-fg)]" aria-hidden="true">*</span>
               </label>
 
-              <div class="flex items-center gap-4 mt-2">
-                <div class="w-16 h-16 rounded-[8px] bg-[var(--cms-canvas)] border border-[var(--cms-border-subtle)] flex items-center justify-center p-2 shrink-0 overflow-hidden">
-                  <img
-                    v-if="imageData && isSafeImageSrc(imageData)"
-                    :src="imageData"
-                    alt="Selected logo preview"
-                    class="w-full h-full object-contain"
-                  />
-                  <UiSocialLogoIcon
-                    v-else-if="logo?.id && logo.source === 'builtin'"
-                    :icon="logo.id"
-                    :custom-logos="[logo]"
-                    size-class="w-8 h-8 text-[var(--cms-text-primary)]"
-                    :stroke-width="1.8"
-                  />
-                  <svg v-else xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.6" stroke="currentColor" class="w-7 h-7 text-[var(--cms-text-subtle)]" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
-                  </svg>
-                </div>
-
-                <div class="flex-1 min-w-0 space-y-2">
-                  <input
-                    id="master-logo-file"
-                    ref="fileInput"
-                    hidden
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    @change="handleFileSelected"
-                  />
-                  <button
-                    type="button"
-                    class="cms-btn cms-btn-secondary"
-                    @click="fileInputRef?.click()"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-[var(--cms-primary-text)]" aria-hidden="true">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
-                    </svg>
-                    <span>{{ imageData || (logo?.source === 'builtin') ? 'Replace image' : 'Upload image' }}</span>
-                  </button>
-                  <p class="cms-helper-text">
-                    PNG, JPG, or WebP up to 100&nbsp;KB. A square image works best.
-                  </p>
-                </div>
+              <div class="w-full space-y-1.5 mt-1.5">
+                <AdminUiIconPicker
+                  id="master-logo-picker"
+                  :model-value="selectedIconId"
+                  :custom-logos="customLogos"
+                  :deleted-logo-ids="deletedLogoIds"
+                  placeholder="Select or upload icon"
+                  aria-label="Choose logo image"
+                  :error="Boolean(imageError)"
+                  @change="handlePickerChange"
+                  @upload-icon="handlePickerUpload"
+                />
+                <p class="text-[12px] leading-[16px] text-[var(--cms-text-secondary)]">
+                  Select or upload an icon · PNG, JPG, WebP · Max 100 KB
+                </p>
               </div>
 
               <p v-if="imageError" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)] mt-2">

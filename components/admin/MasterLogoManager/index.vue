@@ -11,10 +11,12 @@ import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
 
 const {
   customLogos,
+  deletedLogoIds = [],
   socials,
   links = [],
 } = defineProps<{
   customLogos: readonly MasterLogo[];
+  deletedLogoIds?: readonly string[];
   socials: SocialsMap;
   links?: readonly LinkItem[];
 }>();
@@ -82,7 +84,7 @@ const confirmDeleteLogo = () => {
       <div class="min-w-0">
         <h2 class="cms-section-title">Logo</h2>
         <p class="cms-supporting-text mt-0.5">
-          Manage reusable platform logos for your links and social icons.
+          Manage custom uploads, overrides, and active platform logos. Bundled icons are selectable directly in any icon picker.
         </p>
       </div>
 
@@ -197,6 +199,8 @@ const confirmDeleteLogo = () => {
       v-if="dialogOpen"
       :open="dialogOpen"
       :logo="editingLogo"
+      :custom-logos="customLogos"
+      :deleted-logo-ids="deletedLogoIds"
       @save="handleSaveDialog"
       @close="dialogOpen = false"
     />
