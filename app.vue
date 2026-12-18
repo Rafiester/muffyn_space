@@ -1,13 +1,6 @@
 <script setup lang="ts">
-// Nuxt 3 entry configuration
+// Nuxt 3 entry configuration (route pages own their document title, description, and social metadata)
 useHead({
-  title: 'Alex Rivera | Creative Technologist & Interface Designer',
-  meta: [
-    {
-      name: 'description',
-      content: 'Link-in-bio profile showcasing interactive design work, newsletter, tutorials, open-source repositories, and Figma resources.'
-    }
-  ],
   htmlAttrs: {
     lang: 'en',
     class: 'h-full antialiased'

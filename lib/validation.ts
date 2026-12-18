@@ -20,11 +20,6 @@ const SAFE_IMAGE_MIME_TYPES = new Set([
   'image/jpg',
   'image/webp',
 ]);
-const SAFE_FAVICON_MIME_TYPES = new Set([
-  ...SAFE_IMAGE_MIME_TYPES,
-  'image/x-icon',
-  'image/vnd.microsoft.icon',
-]);
 
 export interface UrlValidationResult {
   valid: boolean;
@@ -132,6 +127,7 @@ export function isSafeImageSrc(raw: string | undefined | null): boolean {
 export interface ImageValidationOptions {
   maxBytes: number;
   allowIco?: boolean;
+  allowWebp?: boolean;
   minDimension?: number;
   maxDimension?: number;
 }
@@ -157,12 +153,18 @@ export async function validateImageFile(
     return { valid: false, reason: `File is too large! Maximum allowed size is ${maxKb >= 1024 ? `${(maxKb / 1024).toFixed(0)}MB` : `${maxKb}KB`}.` };
   }
 
-  const allowedTypes = options.allowIco ? SAFE_FAVICON_MIME_TYPES : SAFE_IMAGE_MIME_TYPES;
+  const allowWebp = options.allowWebp !== false;
+  const baseTypes = allowWebp
+    ? SAFE_IMAGE_MIME_TYPES
+    : new Set(['image/png', 'image/jpeg', 'image/jpg']);
+  const allowedTypes = options.allowIco
+    ? new Set([...baseTypes, 'image/x-icon', 'image/vnd.microsoft.icon'])
+    : baseTypes;
   const isIcoExtension = options.allowIco && file.name.toLowerCase().endsWith('.ico');
   const mimeLower = (file.type || '').toLowerCase();
 
   if (mimeLower === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg')) {
-    return { valid: false, reason: 'SVG files are not permitted for security reasons. Use PNG, JPG, or WebP.' };
+    return { valid: false, reason: 'SVG files are not permitted for security reasons. Use PNG or JPG.' };
   }
 
   if (!allowedTypes.has(mimeLower) && !isIcoExtension) {
@@ -170,7 +172,9 @@ export async function validateImageFile(
       valid: false,
       reason: options.allowIco
         ? 'Invalid format! Only PNG, JPG/JPEG, WebP, and ICO files are supported.'
-        : 'Invalid format! Only PNG, JPG/JPEG, and WebP files are supported.',
+        : allowWebp
+          ? 'Invalid format! Only PNG, JPG/JPEG, and WebP files are supported.'
+          : 'Invalid format! Only PNG and JPG/JPEG files are supported.',
     };
   }
 

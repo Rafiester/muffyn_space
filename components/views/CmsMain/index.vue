@@ -939,6 +939,10 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
               accentColor: profile.accentColor,
               meta_title: profile.meta_title,
               meta_description: profile.meta_description,
+              socialTitle: profile.socialTitle,
+              socialDescription: profile.socialDescription,
+              socialImageUrl: profile.socialImageUrl,
+              socialImageAlt: profile.socialImageAlt,
               faviconUrl: profile.faviconUrl
             }"
             @tab-change="(tab) => { activeSettingsTab = tab; }"

@@ -86,6 +86,10 @@ function buildDbSocialsPayload(
     ...migrateSocials(profile.socials),
     meta_title: profile.meta_title || null,
     meta_description: profile.meta_description || null,
+    social_title: profile.socialTitle || null,
+    social_description: profile.socialDescription || null,
+    social_image_url: profile.socialImageUrl || null,
+    social_image_alt: profile.socialImageAlt || null,
     favicon_url: profile.faviconUrl || null,
     font_family: normalizePublicFont(profile.fontFamily),
     clean_light_layout: normalizeCleanLightLayout(profile.cleanLightLayout),
@@ -440,7 +444,7 @@ export function useProfileData() {
 
     // Optional Supabase Storage media offload (uploads only newly added Data URIs)
     if (mode.supabaseStorageBucket) {
-      const [avatarUpload, faviconUpload, uploadedLogos] = await Promise.all([
+      const [avatarUpload, faviconUpload, socialImageUpload, uploadedLogos] = await Promise.all([
         uploadDataUriToStorageIfConfigured(
           supabase,
           mode.supabaseStorageBucket,
@@ -454,6 +458,13 @@ export function useProfileData() {
           'favicons',
           'favicon',
           nextProfile.faviconUrl,
+        ),
+        uploadDataUriToStorageIfConfigured(
+          supabase,
+          mode.supabaseStorageBucket,
+          'og',
+          'og-share',
+          nextProfile.socialImageUrl,
         ),
         Promise.all(
           sanitizedLogos.map(async (logo) => {
@@ -474,6 +485,7 @@ export function useProfileData() {
         ...nextProfile,
         avatar: avatarUpload.url,
         faviconUrl: faviconUpload.url,
+        socialImageUrl: socialImageUpload.url,
       };
       sanitizedLogos = uploadedLogos;
     }

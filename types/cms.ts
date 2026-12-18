@@ -58,6 +58,10 @@ export interface SocialsMap {
   card4?: SocialCard;
   meta_title?: string | null;
   meta_description?: string | null;
+  social_title?: string | null;
+  social_description?: string | null;
+  social_image_url?: string | null;
+  social_image_alt?: string | null;
   favicon_url?: string | null;
   font_family?: string | null;
   clean_light_layout?: string | null;
@@ -79,6 +83,10 @@ export interface ProfileData {
   electricAccentColor?: string;
   meta_title?: string;
   meta_description?: string;
+  socialTitle?: string;
+  socialDescription?: string;
+  socialImageUrl?: string;
+  socialImageAlt?: string;
   faviconUrl?: string;
   socials: SocialsMap;
 }
@@ -92,6 +100,10 @@ export interface CmsSettings {
   electricAccentColor?: string;
   meta_title?: string;
   meta_description?: string;
+  socialTitle?: string;
+  socialDescription?: string;
+  socialImageUrl?: string;
+  socialImageAlt?: string;
   faviconUrl?: string;
 }
 

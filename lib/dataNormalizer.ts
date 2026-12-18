@@ -94,6 +94,10 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
       accentColor: defaultAccent,
       meta_title: '',
       meta_description: '',
+      socialTitle: '',
+      socialDescription: '',
+      socialImageUrl: '',
+      socialImageAlt: '',
       faviconUrl: '',
       socials: migrateSocials(typedMockData.profile.socials),
     };
@@ -119,6 +123,34 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
       ? raw.meta_description
       : typeof rawSocials?.meta_description === 'string'
         ? rawSocials.meta_description
+        : '';
+
+  const socialTitle =
+    typeof raw.socialTitle === 'string'
+      ? raw.socialTitle
+      : typeof rawSocials?.social_title === 'string'
+        ? rawSocials.social_title
+        : '';
+
+  const socialDescription =
+    typeof raw.socialDescription === 'string'
+      ? raw.socialDescription
+      : typeof rawSocials?.social_description === 'string'
+        ? rawSocials.social_description
+        : '';
+
+  const socialImageUrl =
+    typeof raw.socialImageUrl === 'string'
+      ? raw.socialImageUrl
+      : typeof rawSocials?.social_image_url === 'string'
+        ? rawSocials.social_image_url
+        : '';
+
+  const socialImageAlt =
+    typeof raw.socialImageAlt === 'string'
+      ? raw.socialImageAlt
+      : typeof rawSocials?.social_image_alt === 'string'
+        ? rawSocials.social_image_alt
         : '';
 
   const faviconUrl =
@@ -161,6 +193,10 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
     accentColor,
     meta_title: metaTitle,
     meta_description: metaDescription,
+    socialTitle,
+    socialDescription,
+    socialImageUrl,
+    socialImageAlt,
     faviconUrl,
     socials,
   };

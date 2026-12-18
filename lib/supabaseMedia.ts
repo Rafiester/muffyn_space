@@ -46,7 +46,7 @@ function decodeBase64DataUri(dataUri: string): { bytes: Uint8Array; mime: string
 export async function uploadDataUriToStorageIfConfigured(
   supabase: SupabaseClient,
   bucketName: string,
-  folder: 'avatars' | 'favicons' | 'logos',
+  folder: 'avatars' | 'favicons' | 'logos' | 'og',
   prefix: string,
   value: string | undefined,
 ): Promise<{ url: string; uploaded: boolean }> {

@@ -29,6 +29,20 @@ import {
   normalizePublicFont,
   themeFonts,
 } from '../../../lib/publicFonts';
+import {
+  buildProfileJsonLd,
+  DEFAULT_OG_LOCALE,
+  DEFAULT_SITE_NAME,
+  getCanonicalUrl,
+  inferImageMimeType,
+  normalizeSiteOrigin,
+  resolveSeoDescription,
+  resolveSeoTitle,
+  resolveShareImage,
+  resolveSocialDescription,
+  resolveSocialTitle,
+  serializeJsonLd,
+} from '../../../lib/seo';
 import { isSafeImageSrc } from '../../../lib/validation';
 import {
   ALLOWED_THEMES,
@@ -39,6 +53,7 @@ import {
   type ThemeId,
 } from '../../../types/cms';
 
+const runtimeConfig = useRuntimeConfig();
 const mode = useAppMode();
 
 const { data: asyncPayload, error: asyncError } = await useAsyncData<PublicSpacePayload>(
@@ -100,23 +115,24 @@ const themeFontStylesheet = computed(() =>
   getThemeDefaultFontStylesheet(theme.value, activeFontId.value),
 );
 
-const pageTitle = computed(() => {
-  const customTitle = profile.value?.meta_title || profile.value?.socials?.meta_title;
-  const name = profile.value?.name || 'Personal Space';
-  if (typeof customTitle === 'string' && customTitle) {
-    return customTitle.includes('|') ? customTitle : `${customTitle} | ${name}`;
-  }
-  return name;
-});
+const siteOrigin = computed(() =>
+  normalizeSiteOrigin(String(runtimeConfig.public.siteUrl || '')),
+);
+const canonicalUrl = computed(() => getCanonicalUrl(siteOrigin.value));
 
-const pageDescription = computed(() => {
-  const customDesc = profile.value?.meta_description || profile.value?.socials?.meta_description;
-  return (typeof customDesc === 'string' && customDesc) || profile.value?.bio || 'Personal links and portfolio.';
-});
+const pageTitle = computed(() => resolveSeoTitle(profile.value));
+const pageDescription = computed(() => resolveSeoDescription(profile.value));
 
-const faviconUrl = computed(() => {
-  const candidate = profile.value?.faviconUrl || profile.value?.avatar;
-  return candidate && isSafeImageSrc(candidate) ? candidate : '/favicon.ico';
+const socialTitle = computed(() => resolveSocialTitle(profile.value));
+const socialDescription = computed(() => resolveSocialDescription(profile.value));
+const shareImage = computed(() => resolveShareImage(profile.value, siteOrigin.value));
+const profileJsonLd = computed(() =>
+  serializeJsonLd(buildProfileJsonLd(profile.value, canonicalUrl.value, siteOrigin.value)),
+);
+
+const customFavicon = computed(() => {
+  const candidate = (profile.value?.faviconUrl || '').trim();
+  return candidate && isSafeImageSrc(candidate) ? candidate : null;
 });
 
 const THEME_ALLOWLIST_JSON = JSON.stringify(ALLOWED_THEMES);
@@ -125,10 +141,51 @@ const prePaintThemeScript = mode.isLocalMode
   ? `(function(){try{var a=${THEME_ALLOWLIST_JSON},d=document.documentElement,p=d.getAttribute('data-published-theme')||d.getAttribute('data-theme');var r=localStorage.getItem('cms-profile');if(r){var c=JSON.parse(r);var ct=c&&(c.active_theme||c.activeTheme);if(ct&&a.indexOf(ct)!==-1){p=ct;d.setAttribute('data-published-theme',p);}}var u=localStorage.getItem('user-theme'),b=localStorage.getItem('user-theme-base');if(u&&a.indexOf(u)!==-1&&b===p){d.setAttribute('data-theme',u);return;}if(u){localStorage.removeItem('user-theme');localStorage.removeItem('user-theme-base');}if(p&&a.indexOf(p)!==-1){d.setAttribute('data-theme',p);}}catch(e){}})();`
   : `(function(){try{var a=${THEME_ALLOWLIST_JSON},d=document.documentElement,p=d.getAttribute('data-published-theme')||d.getAttribute('data-theme');var u=localStorage.getItem('user-theme'),b=localStorage.getItem('user-theme-base');if(u&&a.indexOf(u)!==-1&&b===p){d.setAttribute('data-theme',u);return;}if(u){localStorage.removeItem('user-theme');localStorage.removeItem('user-theme-base');}}catch(e){}})();`;
 
+useSeoMeta({
+  title: () => pageTitle.value,
+  description: () => pageDescription.value,
+  themeColor: () => accentColor.value,
+  ogType: 'website',
+  ogTitle: () => socialTitle.value,
+  ogDescription: () => socialDescription.value,
+  ogUrl: () => canonicalUrl.value,
+  ogSiteName: DEFAULT_SITE_NAME,
+  ogLocale: DEFAULT_OG_LOCALE,
+  ogImage: () => shareImage.value.url,
+  ogImageSecureUrl: () => shareImage.value.secureUrl,
+  ogImageType: () => shareImage.value.type as 'image/png' | 'image/jpeg' | 'image/gif' | undefined,
+  ogImageWidth: () => shareImage.value.width,
+  ogImageHeight: () => shareImage.value.height,
+  ogImageAlt: () => shareImage.value.alt,
+  twitterCard: 'summary_large_image',
+  twitterTitle: () => socialTitle.value,
+  twitterDescription: () => socialDescription.value,
+  twitterImage: () => shareImage.value.url,
+  twitterImageAlt: () => shareImage.value.alt,
+});
+
 useHead(() => {
   const linksHead: Array<Record<string, string>> = [
-    { rel: 'icon', type: 'image/x-icon', href: faviconUrl.value },
+    { rel: 'canonical', href: canonicalUrl.value },
+    { rel: 'manifest', href: '/site.webmanifest' },
+    { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
   ];
+
+  if (customFavicon.value) {
+    const customMime = inferImageMimeType(customFavicon.value);
+    linksHead.push({
+      rel: 'icon',
+      ...(customMime ? { type: customMime } : {}),
+      href: customFavicon.value,
+    });
+  } else {
+    linksHead.push(
+      { rel: 'icon', href: '/favicon.ico', sizes: 'any' },
+      { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+      { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' },
+      { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/favicon-16x16.png' },
+    );
+  }
 
   if (themeFontStylesheet.value) {
     linksHead.push({ rel: 'stylesheet', href: themeFontStylesheet.value });
@@ -163,9 +220,7 @@ useHead(() => {
   };
 
   return {
-    title: pageTitle.value,
     htmlAttrs,
-    meta: [{ name: 'description', content: pageDescription.value }],
     link: linksHead,
     style: stylesHead,
     script: [
@@ -173,6 +228,11 @@ useHead(() => {
         key: 'muffyn-prepaint-theme',
         innerHTML: prePaintThemeScript,
         tagPosition: 'head',
+      },
+      {
+        key: 'muffyn-profile-jsonld',
+        type: 'application/ld+json',
+        innerHTML: profileJsonLd.value,
       },
     ],
   };

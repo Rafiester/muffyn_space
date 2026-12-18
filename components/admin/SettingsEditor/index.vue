@@ -13,6 +13,13 @@ import {
   normalizePublicFont,
   PUBLIC_FONT_OPTIONS,
 } from '../../../lib/publicFonts';
+import {
+  DEFAULT_OG_IMAGE_PATH,
+  normalizeSiteOrigin,
+  resolveSeoDescription,
+  resolveSocialDescription,
+  resolveSocialTitle,
+} from '../../../lib/seo';
 import { isSafeImageSrc, validateImageFile } from '../../../lib/validation';
 import type { CmsSettings, LinkItem, MasterLogo, SettingsSubTab, SocialsMap, ProfileData } from '../../../types/cms';
 import type { CmsSelectOption } from '../ui/CmsSelect.vue';
@@ -80,9 +87,60 @@ const handleTabKeydown = (e: KeyboardEvent, currentIdx: number) => {
   }
 };
 
+const runtimeConfig = useRuntimeConfig();
 const showRemoveConfirm = shallowRef(false);
+const showRemoveSocialImageConfirm = shallowRef(false);
 const faviconError = shallowRef('');
+const socialImageError = shallowRef('');
+const socialImageDimensionNote = shallowRef('');
 const lastValidAccent = shallowRef<string>(DEFAULT_ACCENT_COLOR);
+
+const siteDomain = computed(() => {
+  try {
+    return new URL(normalizeSiteOrigin(String(runtimeConfig.public.siteUrl || ''))).hostname;
+  } catch {
+    return 'docs.muffyn.web.id';
+  }
+});
+
+const draftSeoProfile = computed<ProfileData>(() => ({
+  ...profile,
+  meta_title: settings.meta_title,
+  meta_description: settings.meta_description,
+  socialTitle: settings.socialTitle,
+  socialDescription: settings.socialDescription,
+  socialImageUrl: settings.socialImageUrl,
+  socialImageAlt: settings.socialImageAlt,
+}));
+
+const metaDescriptionLength = computed(() => (settings.meta_description || '').length);
+const metaDescriptionGuidance = computed(() => {
+  const len = metaDescriptionLength.value;
+  if (len === 0) {
+    return 'Recommended 120–160 characters. Leave empty to use your profile biography.';
+  }
+  if (len < 50) {
+    return 'Short description (recommended 120–160 characters for richer search snippets).';
+  }
+  if (len > 160) {
+    return 'Descriptions over 160 characters may be truncated in search results.';
+  }
+  return 'Good length for search engine snippets (120–160 characters recommended).';
+});
+
+const socialPreviewTitle = computed(() => resolveSocialTitle(draftSeoProfile.value));
+const socialPreviewDescription = computed(() => resolveSocialDescription(draftSeoProfile.value));
+const socialPreviewImage = computed(() => {
+  if (settings.socialImageUrl && isSafeImageSrc(settings.socialImageUrl)) {
+    return settings.socialImageUrl;
+  }
+  const avatar = (profile.avatar || '').trim();
+  if (avatar && (avatar.startsWith('https://') || avatar.startsWith('http://'))) {
+    return avatar;
+  }
+  return DEFAULT_OG_IMAGE_PATH;
+});
+const socialPreviewDescFallback = computed(() => resolveSeoDescription(draftSeoProfile.value));
 
 const rawAccentValue = computed(() => settings.accentColor ?? '');
 
@@ -195,6 +253,64 @@ const confirmRemoveFavicon = () => {
   showRemoveConfirm.value = false;
 };
 
+const handleSocialImageInput = async (e: Event) => {
+  const target = e.target as HTMLInputElement;
+  const file = target.files?.[0];
+  if (!file) return;
+
+  socialImageError.value = '';
+  socialImageDimensionNote.value = '';
+  const check = await validateImageFile(file, {
+    maxBytes: 2 * 1024 * 1024,
+    allowWebp: false,
+    maxDimension: 4096,
+  });
+  if (!check.valid) {
+    const reason = check.reason || 'Invalid social preview image.';
+    socialImageError.value = reason;
+    emit('notify', reason, 'error');
+    target.value = '';
+    return;
+  }
+
+  // Advisory check for small images without blocking or upscaling
+  if (typeof window !== 'undefined') {
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      if (img.width < 600 || img.height < 315) {
+        socialImageDimensionNote.value = `Uploaded image is ${img.width}×${img.height} px; 1200 × 630 px is recommended for large preview cards.`;
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+    };
+    img.src = objUrl;
+  }
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (typeof reader.result === 'string') {
+      emit('change', 'socialImageUrl', reader.result);
+    }
+  };
+  reader.onerror = () => {
+    const err = 'Could not read selected social image file.';
+    socialImageError.value = err;
+    emit('notify', err, 'error');
+  };
+  reader.readAsDataURL(file);
+  target.value = '';
+};
+
+const confirmRemoveSocialImage = () => {
+  socialImageError.value = '';
+  socialImageDimensionNote.value = '';
+  emit('change', 'socialImageUrl', '');
+  showRemoveSocialImageConfirm.value = false;
+};
+
 watch(selectedFontId, (fontId) => {
   ensurePublicFontLoaded(fontId);
 });
@@ -293,6 +409,9 @@ onMounted(() => {
               placeholder="Short summary of your links, portfolio, and projects…"
               @input="(e) => emit('change', 'meta_description', (e.target as HTMLTextAreaElement).value)"
             />
+            <p class="cms-helper-text mt-1.5">
+              {{ metaDescriptionGuidance }}
+            </p>
           </div>
 
           <!-- Full-Width Search Preview Box -->
@@ -310,6 +429,152 @@ onMounted(() => {
               <p class="cms-supporting-text line-clamp-3">
                 {{ settings.meta_description || 'Personal link-in-bio profile and curated links.' }}
               </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Social Sharing Section -->
+      <section class="cms-surface-card p-6 space-y-5">
+        <div>
+          <h2 class="cms-section-title">Social sharing</h2>
+          <p class="cms-supporting-text mt-0.5">
+            Customize how your website appears when shared on social platforms.
+          </p>
+        </div>
+
+        <div class="space-y-5 w-full min-w-0">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <label class="cms-label !mb-0" for="social-title">Social title</label>
+              <span class="cms-tabular cms-supporting-text">
+                {{ (settings.socialTitle || '').length }} / 60 recommended
+              </span>
+            </div>
+            <input
+              id="social-title"
+              name="social_title"
+              type="text"
+              autocomplete="off"
+              :value="settings.socialTitle || ''"
+              class="cms-input"
+              placeholder="Use meta title"
+              @input="(e) => emit('change', 'socialTitle', (e.target as HTMLInputElement).value)"
+            />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <label class="cms-label !mb-0" for="social-description">Social description</label>
+              <span class="cms-tabular cms-supporting-text">
+                {{ (settings.socialDescription || '').length }} / 160 recommended
+              </span>
+            </div>
+            <textarea
+              id="social-description"
+              name="social_description"
+              rows="3"
+              :value="settings.socialDescription || ''"
+              class="cms-input resize-y min-h-[92px]"
+              placeholder="Use meta description"
+              @input="(e) => emit('change', 'socialDescription', (e.target as HTMLTextAreaElement).value)"
+            />
+            <p class="cms-helper-text mt-1.5">
+              Leave empty to use your SEO meta description ({{ socialPreviewDescFallback.length }} characters).
+            </p>
+          </div>
+
+          <!-- Social Preview Image -->
+          <div class="space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <label class="cms-label !mb-0" for="social-image-upload">Social preview image</label>
+              <AdminUiCmsBadge v-if="settings.socialImageUrl && isSafeImageSrc(settings.socialImageUrl)" tone="mint" dot>
+                Custom image
+              </AdminUiCmsBadge>
+              <AdminUiCmsBadge v-else tone="neutral">
+                Default fallback
+              </AdminUiCmsBadge>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-start gap-5">
+              <div class="w-full sm:w-[220px] aspect-[1200/630] rounded-[var(--cms-radius-nav)] bg-[var(--cms-canvas)] border border-[var(--cms-border-subtle)] overflow-hidden shrink-0">
+                <img
+                  :src="socialPreviewImage"
+                  alt="Social sharing preview image"
+                  width="220"
+                  height="116"
+                  class="w-full h-full object-cover"
+                />
+              </div>
+
+              <div class="flex-1 w-full space-y-2.5">
+                <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
+                  <label for="social-image-upload" class="cms-btn cms-btn-secondary w-full sm:w-auto">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-[var(--cms-primary-text)]" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                    </svg>
+                    <span>{{ settings.socialImageUrl ? 'Change image' : 'Upload image' }}</span>
+                    <input
+                      id="social-image-upload"
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      class="sr-only"
+                      @change="handleSocialImageInput"
+                    />
+                  </label>
+
+                  <button
+                    v-if="settings.socialImageUrl"
+                    type="button"
+                    class="cms-btn cms-btn-danger-subtle w-full sm:w-auto"
+                    @click="showRemoveSocialImageConfirm = true"
+                  >
+                    Remove image
+                  </button>
+                </div>
+
+                <p class="cms-helper-text">
+                  Recommended size 1200 × 630 px. PNG or JPG up to 2&nbsp;MB.
+                </p>
+
+                <p v-if="socialImageDimensionNote" class="text-[13px] leading-[20px] font-normal text-[var(--cms-yellow-fg)]">
+                  {{ socialImageDimensionNote }}
+                </p>
+
+                <p v-if="socialImageError" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)]">
+                  {{ socialImageError }}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Lightweight Social Sharing Preview -->
+          <div class="w-full p-4 sm:p-5 rounded-[8px] bg-[var(--cms-canvas)] border border-[var(--cms-border-subtle)] space-y-3">
+            <div class="text-[12px] leading-[16px] font-medium text-[var(--cms-text-subtle)]">
+              Social sharing preview
+            </div>
+
+            <div class="max-w-md rounded-[8px] overflow-hidden bg-[var(--cms-surface)] border border-[var(--cms-border-subtle)]">
+              <div class="aspect-[1200/630] w-full bg-[var(--cms-surface-subtle)] border-b border-[var(--cms-border-subtle)] overflow-hidden">
+                <img
+                  :src="socialPreviewImage"
+                  alt="Social card preview"
+                  width="448"
+                  height="235"
+                  class="w-full h-full object-cover"
+                />
+              </div>
+              <div class="p-3.5 space-y-1">
+                <div class="text-[11px] leading-[16px] font-medium uppercase tracking-wider text-[var(--cms-text-subtle)] truncate">
+                  {{ siteDomain }}
+                </div>
+                <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-primary)] line-clamp-2 break-words">
+                  {{ socialPreviewTitle }}
+                </div>
+                <p class="cms-supporting-text line-clamp-2 break-words">
+                  {{ socialPreviewDescription }}
+                </p>
+              </div>
             </div>
           </div>
         </div>
@@ -641,12 +906,23 @@ onMounted(() => {
     <AdminUiCmsDialog
       :open="showRemoveConfirm"
       title="Remove custom favicon?"
-      description="Your site will fall back to the default avatar or browser icon after saving."
+      description="Your site will fall back to the default Muffyn Space icons after saving."
       confirm-label="Remove favicon"
       cancel-label="Cancel"
       tone="danger"
       @confirm="confirmRemoveFavicon"
       @close="showRemoveConfirm = false"
+    />
+
+    <AdminUiCmsDialog
+      :open="showRemoveSocialImageConfirm"
+      title="Remove social preview image?"
+      description="Shared links will fall back to your public profile image or default social preview card after saving."
+      confirm-label="Remove image"
+      cancel-label="Cancel"
+      tone="danger"
+      @confirm="confirmRemoveSocialImage"
+      @close="showRemoveSocialImageConfirm = false"
     />
   </div>
 </template>

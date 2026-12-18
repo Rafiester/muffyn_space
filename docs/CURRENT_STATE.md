@@ -1,6 +1,6 @@
 # Current State Handoff (`CURRENT_STATE.md`)
 
-**Phase**: Phase 2.1 — Complete Theme Redesign (`Clean Light` Bento/List, `Studio Poster` 640px scale, `Liquid Glass` customizer, `Field Notes`), `Profile Header` Consolidation, Global Accent/Dark Mode Initialization Fixes, Public Pre-Paint Theme & Publish Precedence Fixes (**Implemented & Ready for Phase 2.1 Closure**)
+**Phase**: Phase 2.2 — Complete SEO Metadata, Canonical URL, Open Graph, Twitter Cards, Structured Data, Social Sharing CMS Settings & Branded Fallback Assets (**Implemented Locally, Pending Owner Review & Production Env/Deploy**)
 
 Clean Light (owner-configured `Bento Grid` / `Classic List` via CMS `Layout Style`), Studio Poster (`640px` max container, `180×225px` max portrait, compact ~20% reduced editorial scale), Liquid Glass (custom wallpaper upload, 9-point positioning, independent background & glass blur, brightness, transparency, auto/light/dark text, shared CMS live preview, IndexedDB local storage & Supabase Storage production path), and Field Notes are implemented locally alongside Pitch Dark, Electric Border, Phase 1.9 global accent, and Phase 1.8 SSR/ISR optimizations. See [Theme system](THEME_SYSTEM.md).
 

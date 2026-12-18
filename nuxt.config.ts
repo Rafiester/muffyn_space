@@ -31,6 +31,7 @@ export default defineNuxtConfig({
       ownerUserId: process.env.NUXT_PUBLIC_OWNER_USER_ID || '',
       devUseSupabase: process.env.NUXT_PUBLIC_DEV_USE_SUPABASE || '',
       supabaseStorageBucket: process.env.NUXT_PUBLIC_SUPABASE_STORAGE_BUCKET || '',
+      siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://docs.muffyn.web.id',
     },
   },
   nitro: isrBypassToken.length >= 32
