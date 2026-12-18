@@ -1,5 +1,6 @@
 import type { LiquidGlassSettings } from '../lib/liquidGlass';
 import type { FieldNotesColors } from '../lib/fieldNotes';
+import type { LinkDocumentsMap } from '../lib/pdfDocument';
 export type ThemeId =
   | 'clean-light'
   | 'pitch-dark'
@@ -70,8 +71,9 @@ export interface SocialsMap {
   font_family?: string | null;
   clean_light_layout?: string | null;
   field_notes?: Partial<FieldNotesColors> | null;
+  link_documents?: LinkDocumentsMap | null;
   custom_logos?: MasterLogo[] | null;
-  [key: string]: SocialCard | MasterLogo[] | Partial<FieldNotesColors> | string | number | null | undefined;
+  [key: string]: SocialCard | MasterLogo[] | Partial<FieldNotesColors> | LinkDocumentsMap | string | number | null | undefined;
 }
 
 export interface ProfileData {
@@ -84,6 +86,7 @@ export interface ProfileData {
   fontFamily?: PublicFontId;
   cleanLightLayout?: CleanLightLayout;
   fieldNotes?: FieldNotesColors;
+  linkDocuments?: LinkDocumentsMap;
   accentColor?: string;
   /** @deprecated Legacy alias preserved for backward compatibility with existing data */
   electricAccentColor?: string;
@@ -105,6 +108,7 @@ export interface CmsSettings {
   fontFamily?: PublicFontId;
   cleanLightLayout?: CleanLightLayout;
   fieldNotes?: FieldNotesColors;
+  linkDocuments?: LinkDocumentsMap;
   accentColor?: string;
   /** @deprecated Legacy alias preserved for backward compatibility */
   electricAccentColor?: string;

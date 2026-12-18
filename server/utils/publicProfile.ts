@@ -71,15 +71,27 @@ function buildPublicPayload(
     liquid_glass: _lg,
     clean_light_layout: _cll,
     field_notes: _fn,
+    link_documents: _ld,
     ...publicSocials
   } = migratedSocials.socials;
   const trimmedGlass =
     profile.active_theme !== 'fluent' && !profile.liquidGlass.backgroundImage
       ? { ...profile.liquidGlass, samples: [] }
       : profile.liquidGlass;
+  // Only expose document metadata for active links
+  const activeLinkIds = new Set(migratedLinks.links.map((l) => l.id));
+  const publicDocuments: ProfileData['linkDocuments'] = {};
+  if (profile.linkDocuments) {
+    for (const [docKey, doc] of Object.entries(profile.linkDocuments)) {
+      if (activeLinkIds.has(doc.linkId || docKey)) {
+        publicDocuments[docKey] = doc;
+      }
+    }
+  }
   const cleanProfile: ProfileData = {
     ...profile,
     liquidGlass: trimmedGlass,
+    linkDocuments: publicDocuments,
     socials: publicSocials,
   };
 

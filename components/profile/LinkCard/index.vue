@@ -3,7 +3,8 @@ import { computed, defineAsyncComponent, type CSSProperties } from 'vue';
 import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
 import { DEFAULT_ACCENT_COLOR, normalizeAccentColor } from '../../../lib/accentColor';
 import { NO_LINK_ICON, resolveMasterLogo } from '../../../lib/logoRegistry';
-import { getSafeHref, isSafeImageSrc } from '../../../lib/validation';
+import { isInternalPdfPath } from '../../../lib/pdfDocument';
+import { getSafeLinkHref, isSafeImageSrc } from '../../../lib/validation';
 import type { LinkItem, MasterLogo, ThemeId } from '../../../types/cms';
 
 const ElectricBorder = defineAsyncComponent(() => import('../../ui/ElectricBorder/index.vue'));
@@ -18,6 +19,8 @@ const props = defineProps<{
 
 const isElectric = computed(() => props.theme === 'electric');
 const classic = computed(() => isElectric.value || props.theme === 'pitch-dark');
+const isPdfLink = computed(() => isInternalPdfPath(props.link.url));
+const safeHref = computed(() => getSafeLinkHref(props.link.url));
 
 const resolvedAccent = computed<string>(() =>
   normalizeAccentColor(props.accentColor ?? props.electricAccentColor, DEFAULT_ACCENT_COLOR),
@@ -43,7 +46,7 @@ const iconContainerStyle = computed<CSSProperties>(() => {
 
 <template>
   <a v-if="!classic" class="destination" :class="{ featured: link.featured }"
-    :href="getSafeHref(link.url)" target="_blank" rel="noopener noreferrer">
+    :href="safeHref" target="_blank" rel="noopener noreferrer">
     <span class="link-symbol" v-if="!isNoIcon && (theme !== 'retro' || isCustomImage)">
       <UiSocialLogoIcon :icon="link.icon" :custom-logos="customLogos || []" size-class="w-7 h-7" :stroke-width="2" />
     </span>
@@ -52,6 +55,17 @@ const iconContainerStyle = computed<CSSProperties>(() => {
       <h2>
         <span v-if="link.featured" class="sr-only">Featured, </span>
         <span>{{ link.title }}</span>
+        <span
+          v-if="isPdfLink"
+          class="inline-flex items-center gap-1 ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide align-middle border"
+          style="background-color:var(--accent-subtle);color:var(--accent-text);border-color:var(--accent-border)"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+          </svg>
+          PDF
+        </span>
         <svg v-if="link.featured && theme === 'fluent'" aria-hidden="true" class="glass-star" width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
           <path d="m12 1 3.3 7 7.7 1-5.6 5.5 1.4 7.5-6.8-3.6L5.2 22l1.4-7.5L1 9l7.7-1Z"/>
         </svg>
@@ -75,7 +89,7 @@ const iconContainerStyle = computed<CSSProperties>(() => {
       class="w-full"
     >
     <a
-      :href="getSafeHref(link.url)"
+      :href="safeHref"
       target="_blank"
       rel="noopener noreferrer"
       :style="link.featured ? { boxShadow: '0 0 0 2px var(--accent-glow)' } : {}"
@@ -104,6 +118,17 @@ const iconContainerStyle = computed<CSSProperties>(() => {
           <div class="flex items-center gap-2">
             <h3 class="text-base font-bold truncate leading-tight font-sans"
               :class="isElectric ? 'text-zinc-100' : 'text-[var(--text-title)]'">{{ link.title }}</h3>
+            <span
+              v-if="isPdfLink"
+              class="inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 select-none border rounded-full shrink-0"
+              style="background-color:var(--accent-subtle);color:var(--accent-text);border-color:var(--accent-border)"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+              </svg>
+              PDF
+            </span>
             <span v-if="link.featured" class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 select-none border rounded-full"
               style="background-color:var(--accent-subtle);color:var(--accent-text);border-color:var(--accent-border)">
               Featured

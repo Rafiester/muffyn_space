@@ -1,4 +1,5 @@
 import { DEFAULT_ACCENT_COLOR, normalizeAccentColor } from './accentColor';
+import { isInternalPdfPath, normalizeLinkDocuments } from './pdfDocument';
 
 export const DEFAULT_PUBLIC_ACCENT = DEFAULT_ACCENT_COLOR;
 
@@ -33,19 +34,30 @@ export interface LinkFieldsValidation {
   firstInvalidField: 'title' | 'url' | null;
 }
 
-export function validateLinkFields(link: {
-  title?: string | null;
-  url?: string | null;
-}): LinkFieldsValidation {
+export function validateLinkFields(
+  link: {
+    id?: string | null;
+    title?: string | null;
+    url?: string | null;
+  },
+  options: {
+    isPdf?: boolean;
+    hasAttachedPdf?: boolean;
+  } = {},
+): LinkFieldsValidation {
   const titleTrimmed = (link.title ?? '').trim();
   const urlTrimmed = (link.url ?? '').trim();
 
   const titleError = titleTrimmed ? null : 'Link title is required.';
 
   let urlError: string | null = null;
-  if (!urlTrimmed) {
+  if (options.isPdf) {
+    if (!options.hasAttachedPdf && !isInternalPdfPath(urlTrimmed)) {
+      urlError = 'Please upload a PDF document (up to 5 MB).';
+    }
+  } else if (!urlTrimmed) {
     urlError = 'Destination URL is required.';
-  } else {
+  } else if (!isInternalPdfPath(urlTrimmed)) {
     const urlCheck = validateExternalUrl(urlTrimmed);
     if (!urlCheck.valid) {
       urlError = urlCheck.reason || 'Please enter a valid URL starting with https://, http://, mailto:, or tel:.';
@@ -58,6 +70,16 @@ export function validateLinkFields(link: {
     firstInvalidField: titleError ? 'title' : urlError ? 'url' : null,
   };
 }
+
+export function getSafeLinkHref(raw: string | undefined | null): string {
+  const trimmed = (raw ?? '').trim();
+  if (isInternalPdfPath(trimmed)) {
+    return trimmed;
+  }
+  return getSafeHref(trimmed);
+}
+
+export { normalizeLinkDocuments };
 
 function hasControlChars(str: string): boolean {
   for (let i = 0; i < str.length; i++) {

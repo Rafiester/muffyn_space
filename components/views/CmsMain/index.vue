@@ -5,7 +5,8 @@ import type { Subscription } from '@supabase/supabase-js';
 import '../../../assets/css/cms/index.css';
 import { useCmsAuth } from '../../../composables/useCmsAuth';
 import { useCmsTheme } from '../../../composables/useCmsTheme';
-import { useProfileData } from '../../../composables/useProfileData';
+import { useProfileData, type DraftPdfsMap } from '../../../composables/useProfileData';
+import { buildPublicPdfPath, generateCvPdfFilename, isInternalPdfPath } from '../../../lib/pdfDocument';
 import {
   DEFAULT_ACCENT_COLOR,
   parseHexColor,
@@ -63,6 +64,7 @@ const links = ref<LinkItem[]>([]);
 const customLogos = ref<MasterLogo[]>([]);
 const profileId = shallowRef<string | null>(null);
 const draftWallpaper = shallowRef<Blob>();
+const draftPdfs = ref<DraftPdfsMap>({});
 const processingWallpaper = ref(false);
 const savedSnapshot = shallowRef('');
 const showDiscardDialog = shallowRef(false);
@@ -83,8 +85,11 @@ const currentSnapshot = computed(() =>
   JSON.stringify({ profile: profile.value, links: links.value, customLogos: customLogos.value })
 );
 
+const hasDraftPdfs = computed(() => Object.keys(draftPdfs.value).length > 0);
 const hasUnsavedChanges = computed(
-  () => Boolean(savedSnapshot.value && currentSnapshot.value !== savedSnapshot.value)
+  () =>
+    Boolean(savedSnapshot.value) &&
+    (currentSnapshot.value !== savedSnapshot.value || hasDraftPdfs.value || Boolean(draftWallpaper.value)),
 );
 
 const faviconUrl = computed(() => {
@@ -348,9 +353,57 @@ const triggerDeleteConfirm = (index: number) => {
 const executeDeleteLink = () => {
   if (deleteTargetIndex.value !== null) {
     saveError.value = false;
+    const removed = links.value[deleteTargetIndex.value];
+    if (removed) {
+      if (draftPdfs.value[removed.id]) {
+        const nextDrafts = { ...draftPdfs.value };
+        delete nextDrafts[removed.id];
+        draftPdfs.value = nextDrafts;
+      }
+      if (profile.value.linkDocuments?.[removed.id]) {
+        const nextDocs = { ...profile.value.linkDocuments };
+        delete nextDocs[removed.id];
+        profile.value = { ...profile.value, linkDocuments: nextDocs };
+      }
+    }
     links.value = links.value.filter((_, i) => i !== deleteTargetIndex.value);
     deleteTargetIndex.value = null;
   }
+};
+
+const handlePdfSelect = (index: number, linkId: string, file: File) => {
+  saveError.value = false;
+  const filename = generateCvPdfFilename(new Date());
+  draftPdfs.value = {
+    ...draftPdfs.value,
+    [linkId]: {
+      file,
+      meta: {
+        type: 'pdf',
+        linkId,
+        filename,
+        storageUrl: '',
+        sizeBytes: file.size,
+        uploadedAt: new Date().toISOString(),
+      },
+    },
+  };
+  handleLinkChange(index, 'url', buildPublicPdfPath(filename));
+};
+
+const handlePdfRemove = (index: number, linkId: string) => {
+  saveError.value = false;
+  if (draftPdfs.value[linkId]) {
+    const nextDrafts = { ...draftPdfs.value };
+    delete nextDrafts[linkId];
+    draftPdfs.value = nextDrafts;
+  }
+  if (profile.value.linkDocuments?.[linkId]) {
+    const nextDocs = { ...profile.value.linkDocuments };
+    delete nextDocs[linkId];
+    profile.value = { ...profile.value, linkDocuments: nextDocs };
+  }
+  handleLinkChange(index, 'url', '');
 };
 
 const confirmDiscardChanges = () => {
@@ -363,6 +416,7 @@ const confirmDiscardChanges = () => {
     };
     saveError.value = false;
     draftWallpaper.value = undefined;
+    draftPdfs.value = {};
     profile.value = parsed.profile;
     links.value = parsed.links;
     customLogos.value = parsed.customLogos || [];
@@ -439,7 +493,13 @@ const saveAllChanges = async () => {
   // Validate links before publishing; auto-expand and focus the first invalid field
   for (let i = 0; i < links.value.length; i++) {
     const link = links.value[i];
-    const check = validateLinkFields(link);
+    const hasSavedPdf = Boolean(profile.value.linkDocuments?.[link.id]);
+    const hasDraftPdf = Boolean(draftPdfs.value[link.id]);
+    const isPdf = isInternalPdfPath(link.url) || hasDraftPdf;
+    const check = validateLinkFields(link, {
+      isPdf,
+      hasAttachedPdf: hasSavedPdf || hasDraftPdf,
+    });
     if (check.firstInvalidField) {
       saveError.value = true;
       activeTab.value = 'links';
@@ -479,6 +539,7 @@ const saveAllChanges = async () => {
       customLogos.value,
       previousSnapshot,
       draftWallpaper.value,
+      draftPdfs.value,
     );
     if (!result.ok) {
       saveError.value = true;
@@ -488,6 +549,7 @@ const saveAllChanges = async () => {
 
     if (result.profile) {
       draftWallpaper.value = undefined;
+      draftPdfs.value = {};
       profile.value = result.profile;
     }
     if (result.links) {
@@ -914,11 +976,15 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
             ref="linksManager"
             :links="links"
             :custom-logos="customLogos"
+            :link-documents="profile.linkDocuments || {}"
+            :draft-pdfs="draftPdfs"
             :saving="saving"
             @add-link="addLink"
             @link-change="handleLinkChange"
             @delete-link="triggerDeleteConfirm"
             @reorder-all="(reordered) => { saveError = false; links = reordered; }"
+            @pdf-select="handlePdfSelect"
+            @pdf-remove="handlePdfRemove"
             @manage-logos="navigateToTab('settings', 'master-logo')"
             @notify="showToast"
           />

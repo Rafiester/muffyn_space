@@ -1,5 +1,6 @@
 import { normalizeGlass } from './liquidGlass';
 import { normalizeFieldNotes } from './fieldNotes';
+import { normalizeLinkDocuments } from './pdfDocument';
 import profileData from '../data/mockData.json';
 import { DEFAULT_ACCENT_COLOR, normalizeAccentColor } from './accentColor';
 import { getSocialCardEntries, SOCIAL_CARD_KEYS } from './logoRegistry';
@@ -91,6 +92,7 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
       ...typedMockData.profile,
       liquidGlass: normalizeGlass(),
       fieldNotes: normalizeFieldNotes(),
+      linkDocuments: {},
       active_theme: normalizeTheme(typedMockData.settings?.activeTheme, 'clean-light'),
       fontFamily: normalizePublicFont(typedMockData.profile?.fontFamily),
       cleanLightLayout: 'bento',
@@ -117,6 +119,7 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
   delete socials.liquid_glass;
   delete socials.clean_light_layout;
   delete socials.field_notes;
+  delete socials.link_documents;
 
   const metaTitle =
     typeof raw.meta_title === 'string'
@@ -219,6 +222,7 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
     cleanLightLayout,
     liquidGlass: normalizeGlass(raw.liquidGlass ?? rawSocials?.liquid_glass),
     fieldNotes: normalizeFieldNotes(raw.fieldNotes ?? rawSocials?.field_notes),
+    linkDocuments: normalizeLinkDocuments(raw.linkDocuments ?? rawSocials?.link_documents),
     accentColor,
     meta_title: metaTitle,
     meta_description: metaDescription,

@@ -1,11 +1,22 @@
 <script setup lang="ts">
-import { computed, nextTick, shallowRef, useId, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import {
   getAllMasterLogos,
   NO_LINK_ICON,
   resolveMasterLogo,
 } from '../../../lib/logoRegistry';
+import {
+  buildPublicPdfPath,
+  documentStore,
+  formatPdfDate,
+  formatPdfSize,
+  isInternalPdfPath,
+  isSafePdfStorageUrl,
+  validatePdfFile,
+  type LinkDocumentMeta,
+} from '../../../lib/pdfDocument';
 import { validateLinkFields } from '../../../lib/validation';
+import type { DraftPdfEntry } from '../../../composables/useProfileData';
 import type { LinkItem, MasterLogo } from '../../../types/cms';
 import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
 import type { CmsSelectOption } from '../ui/CmsSelect.vue';
@@ -15,6 +26,8 @@ const {
   idx,
   total,
   customLogos = [],
+  savedDocument = null,
+  draftPdf = null,
   expanded = false,
   isReorderMode = false,
   isHighlighted = false,
@@ -24,6 +37,8 @@ const {
   idx: number;
   total: number;
   customLogos?: readonly MasterLogo[];
+  savedDocument?: LinkDocumentMeta | null;
+  draftPdf?: DraftPdfEntry | null;
   expanded?: boolean;
   isReorderMode?: boolean;
   isHighlighted?: boolean;
@@ -35,6 +50,8 @@ const emit = defineEmits<{
   (e: 'linkChange', index: number, key: keyof LinkItem, value: LinkItem[keyof LinkItem]): void;
   (e: 'moveLink', index: number, direction: -1 | 1): void;
   (e: 'deleteLink', index: number): void;
+  (e: 'pdfSelect', index: number, linkId: string, file: File): void;
+  (e: 'pdfRemove', index: number, linkId: string): void;
   (e: 'manageLogos'): void;
   (e: 'notify', message: string, type: 'success' | 'error' | 'warning' | 'info'): void;
 }>();
@@ -44,9 +61,15 @@ const panelId = `link-editor-panel-${uid}`;
 const cardRef = useTemplateRef<HTMLElement>('card');
 const titleInputRef = useTemplateRef<HTMLInputElement>('titleInput');
 const urlInputRef = useTemplateRef<HTMLInputElement>('urlInput');
+const pdfInputRef = useTemplateRef<HTMLInputElement>('pdfInput');
 
 const titleTouched = shallowRef(false);
 const urlTouched = shallowRef(false);
+const pdfError = shallowRef('');
+const isPdfMode = shallowRef(Boolean(draftPdf || savedDocument || isInternalPdfPath(link.url)));
+const stashedExternalUrl = shallowRef(!isInternalPdfPath(link.url) ? link.url : '');
+const stashedPdfUrl = shallowRef(isInternalPdfPath(link.url) ? link.url : '');
+let tempPreviewUrl: string | null = null;
 
 const logoOptions = computed<CmsSelectOption[]>(() => [
   { value: NO_LINK_ICON, label: 'No icon' },
@@ -67,10 +90,119 @@ const selectorLogoValue = computed(() => {
 });
 
 const isPublished = computed(() => link.is_active !== false);
+const activeDocumentMeta = computed<LinkDocumentMeta | null>(
+  () => draftPdf?.meta || savedDocument || null,
+);
 const displayTitle = computed(() => link.title.trim() || 'Untitled link');
-const displayUrl = computed(() => link.url.trim() || 'No destination URL');
+const displayUrl = computed(() => {
+  if (isPdfMode.value && activeDocumentMeta.value) {
+    return `${activeDocumentMeta.value.filename} · ${formatPdfSize(activeDocumentMeta.value.sizeBytes)}`;
+  }
+  return link.url.trim() || (isPdfMode.value ? 'No PDF uploaded' : 'No destination URL');
+});
 
-const validation = computed(() => validateLinkFields(link));
+const validation = computed(() =>
+  validateLinkFields(link, {
+    isPdf: isPdfMode.value,
+    hasAttachedPdf: Boolean(activeDocumentMeta.value),
+  }),
+);
+
+watch(
+  () => [Boolean(draftPdf), Boolean(savedDocument), isInternalPdfPath(link.url)] as const,
+  ([hasDraft, hasSaved, hasPdfUrl]) => {
+    if (hasDraft || hasSaved || hasPdfUrl) {
+      isPdfMode.value = true;
+      if (hasPdfUrl) stashedPdfUrl.value = link.url;
+    } else if (!link.url.trim() && !stashedExternalUrl.value) {
+      // Keep current toggle when intentionally toggled by user
+    }
+  },
+);
+
+const togglePdfMode = () => {
+  pdfError.value = '';
+  const next = !isPdfMode.value;
+  isPdfMode.value = next;
+
+  if (next) {
+    if (!isInternalPdfPath(link.url)) {
+      stashedExternalUrl.value = link.url;
+    }
+    const restoredPdfUrl =
+      stashedPdfUrl.value ||
+      (activeDocumentMeta.value ? buildPublicPdfPath(activeDocumentMeta.value.filename) : '');
+    emit('linkChange', idx, 'url', restoredPdfUrl);
+  } else {
+    if (isInternalPdfPath(link.url)) {
+      stashedPdfUrl.value = link.url;
+    }
+    emit('linkChange', idx, 'url', stashedExternalUrl.value);
+  }
+};
+
+const handlePdfFileInput = async (e: Event) => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+
+  pdfError.value = '';
+  const check = await validatePdfFile(file);
+  if (!check.valid) {
+    const reason = check.reason || 'Invalid PDF file.';
+    pdfError.value = reason;
+    emit('notify', reason, 'error');
+    return;
+  }
+
+  isPdfMode.value = true;
+  emit('pdfSelect', idx, link.id, file);
+};
+
+const handleRemovePdf = () => {
+  pdfError.value = '';
+  stashedPdfUrl.value = '';
+  emit('pdfRemove', idx, link.id);
+};
+
+const handlePreviewPdf = async () => {
+  if (typeof window === 'undefined') return;
+  if (draftPdf?.file) {
+    if (tempPreviewUrl) URL.revokeObjectURL(tempPreviewUrl);
+    tempPreviewUrl = URL.createObjectURL(draftPdf.file);
+    window.open(tempPreviewUrl, '_blank', 'noopener,noreferrer');
+    return;
+  }
+
+  if (savedDocument) {
+    if (savedDocument.storageUrl.startsWith('pdf:')) {
+      try {
+        const blob = await documentStore(savedDocument.storageUrl, 'read');
+        if (blob) {
+          if (tempPreviewUrl) URL.revokeObjectURL(tempPreviewUrl);
+          tempPreviewUrl = URL.createObjectURL(blob);
+          window.open(tempPreviewUrl, '_blank', 'noopener,noreferrer');
+          return;
+        }
+      } catch {
+        emit('notify', 'Could not open local PDF preview.', 'error');
+        return;
+      }
+    } else if (isSafePdfStorageUrl(savedDocument.storageUrl)) {
+      window.open(buildPublicPdfPath(savedDocument.filename), '_blank', 'noopener,noreferrer');
+      return;
+    }
+  }
+  emit('notify', 'Upload a PDF document first to preview it.', 'info');
+};
+
+onBeforeUnmount(() => {
+  if (tempPreviewUrl) {
+    URL.revokeObjectURL(tempPreviewUrl);
+    tempPreviewUrl = null;
+  }
+});
 
 const visibleTitleError = computed(() =>
   forceValidation || titleTouched.value ? validation.value.titleError : null
@@ -451,27 +583,124 @@ const handleSummaryClick = () => {
           </p>
         </div>
 
-        <!-- Destination URL -->
-        <div class="md:col-span-6">
-          <label :for="`link-url-${link.id}`" class="cms-label">
-            Destination URL <span class="text-[var(--cms-rose-fg)]" aria-hidden="true">*</span>
-          </label>
-          <input
-            :id="`link-url-${link.id}`"
-            ref="urlInput"
-            :name="`link_url_${link.id}`"
-            type="url"
-            spellcheck="false"
-            autocomplete="off"
-            required
-            :value="link.url"
-            :class="['cms-input', visibleUrlError ? 'cms-input-error' : '']"
-            placeholder="https://example.com"
-            @blur="urlTouched = true"
-            @input="(e) => emit('linkChange', idx, 'url', (e.target as HTMLInputElement).value)"
-          />
-          <p v-if="visibleUrlError" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)] mt-1">
-            {{ visibleUrlError }}
+        <!-- Destination URL or Upload PDF -->
+        <div class="md:col-span-6 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label :for="isPdfMode ? `link-pdf-${link.id}` : `link-url-${link.id}`" class="cms-label !mb-0">
+              {{ isPdfMode ? 'PDF document' : 'Destination URL' }}
+              <span class="text-[var(--cms-rose-fg)]" aria-hidden="true">*</span>
+            </label>
+
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="isPdfMode"
+              :aria-label="`Upload PDF for ${displayTitle}`"
+              class="inline-flex items-center gap-2 text-[12px] leading-[16px] font-medium text-[var(--cms-text-secondary)] hover:text-[var(--cms-text-primary)] rounded-[6px] px-1.5 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cms-focus)]"
+              @click="togglePdfMode"
+            >
+              <span>Upload PDF</span>
+              <span
+                :class="[
+                  'w-7 h-4 rounded-full p-0.5 transition-colors flex items-center shrink-0',
+                  isPdfMode ? 'bg-[var(--cms-switch-active)]' : 'bg-[var(--cms-border-default)]'
+                ]"
+                aria-hidden="true"
+              >
+                <span
+                  :class="[
+                    'w-3 h-3 rounded-full bg-white shadow-sm transition-transform',
+                    isPdfMode ? 'translate-x-3' : 'translate-x-0'
+                  ]"
+                />
+              </span>
+            </button>
+          </div>
+
+          <div v-if="!isPdfMode">
+            <input
+              :id="`link-url-${link.id}`"
+              ref="urlInput"
+              :name="`link_url_${link.id}`"
+              type="url"
+              spellcheck="false"
+              autocomplete="off"
+              required
+              :value="link.url"
+              :class="['cms-input', visibleUrlError ? 'cms-input-error' : '']"
+              placeholder="https://example.com"
+              @blur="urlTouched = true"
+              @input="(e) => {
+                const val = (e.target as HTMLInputElement).value;
+                stashedExternalUrl = val;
+                emit('linkChange', idx, 'url', val);
+              }"
+            />
+          </div>
+
+          <div
+            v-else
+            class="rounded-[var(--cms-radius-control)] border border-[var(--cms-border-subtle)] bg-[var(--cms-canvas)] p-3 space-y-2.5"
+          >
+            <input
+              :id="`link-pdf-${link.id}`"
+              ref="pdfInput"
+              hidden
+              type="file"
+              accept="application/pdf,.pdf"
+              @change="handlePdfFileInput"
+            />
+
+            <div v-if="activeDocumentMeta" class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 text-[13px] leading-[18px] font-medium text-[var(--cms-text-primary)]">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-[var(--cms-primary-text)] shrink-0" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
+                  </svg>
+                  <span class="truncate">{{ activeDocumentMeta.filename }}</span>
+                </div>
+                <p class="text-[12px] leading-[16px] text-[var(--cms-text-secondary)] mt-0.5 cms-tabular">
+                  {{ formatPdfSize(activeDocumentMeta.sizeBytes) }} • {{ formatPdfDate(activeDocumentMeta.uploadedAt) }}
+                  <span v-if="draftPdf"> (Pending save)</span>
+                </p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                class="cms-btn cms-btn-secondary cms-btn-sm"
+                @click="pdfInputRef?.click()"
+              >
+                {{ activeDocumentMeta ? 'Replace PDF' : 'Upload PDF' }}
+              </button>
+
+              <button
+                v-if="activeDocumentMeta"
+                type="button"
+                class="cms-btn cms-btn-secondary cms-btn-sm"
+                @click="handlePreviewPdf"
+              >
+                Preview
+              </button>
+
+              <button
+                v-if="activeDocumentMeta"
+                type="button"
+                class="cms-btn cms-btn-danger-subtle cms-btn-sm"
+                @click="handleRemovePdf"
+              >
+                Remove
+              </button>
+            </div>
+
+            <p class="cms-helper-text !mt-1">
+              PDF up to 5 MB. Published at <code class="font-mono text-[11px]">/file/{{ activeDocumentMeta?.filename || 'cv-rafi-DDMMYYYY.pdf' }}</code>.
+            </p>
+          </div>
+
+          <p v-if="pdfError || visibleUrlError" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)] mt-1">
+            {{ pdfError || visibleUrlError }}
           </p>
         </div>
 

@@ -96,9 +96,58 @@ export async function uploadWallpaper(client: SupabaseClient, bucket: string, bl
   return { url: storage.getPublicUrl(path).data.publicUrl, path };
 }
 
+export async function uploadPdfDocument(
+  client: SupabaseClient,
+  bucket: string,
+  file: File,
+  publicFilename: string,
+): Promise<{ url: string; path: string }> {
+  if (!bucket) {
+    throw new Error('Configure Supabase Storage (NUXT_PUBLIC_SUPABASE_STORAGE_BUCKET) before uploading PDF files.');
+  }
+  const uniqueSuffix =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 8)
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const stem = publicFilename.replace(/\.pdf$/i, '');
+  const path = `documents/${stem}-${uniqueSuffix}.pdf`;
+  const storage = client.storage.from(bucket);
+  const { error } = await storage.upload(path, file, {
+    cacheControl: '31536000',
+    contentType: 'application/pdf',
+    upsert: false,
+  });
+  if (error) {
+    throw new Error(error.message || 'PDF upload failed. Check Storage permissions, MIME types, and 5 MB limit.');
+  }
+  return { url: storage.getPublicUrl(path).data.publicUrl, path };
+}
+
 /**
- * Best-effort removal of a superseded or orphaned wallpaper inside the configured bucket.
+ * Best-effort removal of a superseded or orphaned PDF document inside the configured bucket.
  */
+export async function removeDocumentIfOwned(
+  client: SupabaseClient,
+  bucket: string,
+  urlOrPath: string | null | undefined,
+): Promise<void> {
+  if (!bucket || !urlOrPath) return;
+  let objectPath: string | null = null;
+  if (/^documents\/[\w.-]+\.pdf$/i.test(urlOrPath)) {
+    objectPath = urlOrPath;
+  } else {
+    const marker = `/storage/v1/object/public/${bucket}/`;
+    const idx = urlOrPath.indexOf(marker);
+    if (idx !== -1) {
+      const candidate = urlOrPath.slice(idx + marker.length).split('?')[0];
+      if (/^documents\/[\w.-]+\.pdf$/i.test(candidate)) {
+        objectPath = candidate;
+      }
+    }
+  }
+  if (!objectPath) return;
+  await client.storage.from(bucket).remove([objectPath]).catch(() => {});
+}
 export async function removeWallpaperIfOwned(
   client: SupabaseClient,
   bucket: string,

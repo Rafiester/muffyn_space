@@ -3,8 +3,10 @@ import {
   defineEventHandler,
   getHeader,
   getRequestURL,
+  readBody,
   setResponseHeader,
 } from 'h3';
+import { isInternalPdfPath } from '../../lib/pdfDocument';
 
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'private, no-store, no-cache, must-revalidate');
@@ -59,12 +61,20 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
+    const body = await readBody<{ paths?: unknown }>(event).catch(() => null);
+    const extraPaths = Array.isArray(body?.paths)
+      ? body.paths
+          .filter((p): p is string => typeof p === 'string' && isInternalPdfPath(p))
+          .slice(0, 12)
+      : [];
     const origin = getRequestURL(event).origin;
     const headers = { 'x-prerender-revalidate': bypassToken };
-    const [rootRes] = await Promise.allSettled([
+    const results = await Promise.allSettled([
       fetch(`${origin}/`, { method: 'HEAD', headers }),
       fetch(`${origin}/_payload.json`, { method: 'HEAD', headers }),
+      ...extraPaths.map((path) => fetch(`${origin}${path}`, { method: 'HEAD', headers })),
     ]);
+    const rootRes = results[0];
     return {
       ok: true,
       revalidated: rootRes.status === 'fulfilled' && rootRes.value.ok,

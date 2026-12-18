@@ -28,8 +28,18 @@ import { normalizeGlass } from '../lib/liquidGlass';
 import { normalizeFieldNotes } from '../lib/fieldNotes';
 import { wallpaperStore } from '../lib/wallpaperStore';
 import {
+  buildPublicPdfPath,
+  documentStore,
+  isInternalPdfPath,
+  normalizeLinkDocuments,
+  type LinkDocumentMeta,
+  type LinkDocumentsMap,
+} from '../lib/pdfDocument';
+import {
+  removeDocumentIfOwned,
   removeWallpaperIfOwned,
   uploadDataUriToStorageIfConfigured,
+  uploadPdfDocument,
   uploadWallpaper,
 } from '../lib/supabaseMedia';
 import { validateExternalUrl, validateLinkFields } from '../lib/validation';
@@ -80,6 +90,28 @@ export interface SaveDataResult {
 
 let inFlightCmsLoad: Promise<LoadDataResult> | null = null;
 
+export interface DraftPdfEntry {
+  file: File;
+  meta: LinkDocumentMeta;
+}
+
+export type DraftPdfsMap = Record<string, DraftPdfEntry>;
+
+function pruneLinkDocuments(
+  docs: LinkDocumentsMap,
+  activeOrDraftLinks: readonly LinkItem[],
+): LinkDocumentsMap {
+  const linkById = new Map(activeOrDraftLinks.map((l) => [l.id, l]));
+  const out: LinkDocumentsMap = {};
+  for (const [key, doc] of Object.entries(docs)) {
+    const link = linkById.get(doc.linkId || key);
+    if (!link) continue;
+    if (!isInternalPdfPath(link.url) && link.url !== buildPublicPdfPath(doc.filename)) continue;
+    out[link.id] = { ...doc, linkId: link.id };
+  }
+  return out;
+}
+
 function buildDbSocialsPayload(
   profile: ProfileData,
   sanitizedLogos: MasterLogo[],
@@ -100,6 +132,7 @@ function buildDbSocialsPayload(
     clean_light_layout: normalizeCleanLightLayout(profile.cleanLightLayout),
     liquid_glass: profile.liquidGlass,
     field_notes: normalizeFieldNotes(profile.fieldNotes),
+    link_documents: normalizeLinkDocuments(profile.linkDocuments),
     custom_logos: sanitizedLogos,
   };
 }
@@ -269,6 +302,7 @@ export function useProfileData() {
     profile: ProfileData,
     links: LinkItem[],
     customLogos: readonly MasterLogo[] = [],
+    draftPdfs: DraftPdfsMap = {},
   ): string | null => {
     for (const [key, card] of getSocialCardEntries(profile.socials)) {
       const iconId = (card.logoId || card.icon || '').trim();
@@ -297,7 +331,13 @@ export function useProfileData() {
 
     for (let i = 0; i < links.length; i++) {
       const link = links[i];
-      const check = validateLinkFields(link);
+      const hasSavedPdf = Boolean(profile.linkDocuments?.[link.id]);
+      const hasDraftPdf = Boolean(draftPdfs[link.id]);
+      const isPdf = isInternalPdfPath(link.url) || hasDraftPdf;
+      const check = validateLinkFields(link, {
+        isPdf,
+        hasAttachedPdf: hasSavedPdf || hasDraftPdf,
+      });
       if (check.titleError) {
         return `Link #${i + 1}: ${check.titleError}`;
       }
@@ -309,7 +349,7 @@ export function useProfileData() {
     return null;
   };
 
-  const triggerPublicRevalidation = async (): Promise<boolean> => {
+  const triggerPublicRevalidation = async (extraPaths: string[] = []): Promise<boolean> => {
     if (!supabase || typeof window === 'undefined') return false;
     try {
       const { data } = await supabase.auth.getSession();
@@ -321,6 +361,7 @@ export function useProfileData() {
         headers: {
           Authorization: `Bearer ${accessToken}`,
         },
+        body: extraPaths.length > 0 ? { paths: extraPaths } : undefined,
       });
       return Boolean(res?.revalidated);
     } catch {
@@ -335,9 +376,10 @@ export function useProfileData() {
     customLogos: readonly MasterLogo[] = [],
     previousSnapshot?: CmsPersistedSnapshot | null,
     wallpaper?: Blob,
+    draftPdfs: DraftPdfsMap = {},
   ): Promise<SaveDataResult> => {
     let sanitizedLogos = normalizeCustomLogos(customLogos);
-    const validationErr = validateBeforeSave(profile, links, sanitizedLogos);
+    const validationErr = validateBeforeSave(profile, links, sanitizedLogos, draftPdfs);
     if (validationErr) {
       return { ok: false, error: validationErr };
     }
@@ -347,16 +389,23 @@ export function useProfileData() {
       DEFAULT_ACCENT_COLOR,
     );
     const { electricAccentColor: _legacyAccent, ...profileWithoutLegacy } = profile;
+    const prunedDocs = pruneLinkDocuments(
+      normalizeLinkDocuments(profile.linkDocuments),
+      links,
+    );
     const canonicalProfile: ProfileData = {
       ...profileWithoutLegacy,
       cleanLightLayout: normalizeCleanLightLayout(profile.cleanLightLayout),
       liquidGlass: normalizeGlass(profile.liquidGlass),
       fieldNotes: normalizeFieldNotes(profile.fieldNotes),
+      linkDocuments: prunedDocs,
       accentColor: normalizedAccent,
     };
 
+    const hasDraftPdfs = Object.keys(draftPdfs).length > 0;
+
     // No-op fast path: skip all writes when nothing changed since last persisted state
-    if (previousSnapshot) {
+    if (previousSnapshot && !hasDraftPdfs && !wallpaper) {
       const prevSerialized = JSON.stringify(previousSnapshot);
       const currSerialized = JSON.stringify({
         profile: canonicalProfile,
@@ -380,14 +429,49 @@ export function useProfileData() {
         return { ok: false, error: logosWrite.error };
       }
 
+      const nextDocs: LinkDocumentsMap = { ...prunedDocs };
+      const savedLocalPdfKeys: string[] = [];
+      const nextLinksLocal = [...links];
+
+      for (let i = 0; i < nextLinksLocal.length; i++) {
+        const link = nextLinksLocal[i];
+        const draft = draftPdfs[link.id];
+        if (!draft) continue;
+        const pdfKey = `pdf:${crypto.randomUUID()}`;
+        try {
+          await documentStore(pdfKey, draft.file);
+          savedLocalPdfKeys.push(pdfKey);
+          nextDocs[link.id] = {
+            ...draft.meta,
+            linkId: link.id,
+            storageUrl: pdfKey,
+          };
+          nextLinksLocal[i] = {
+            ...link,
+            url: buildPublicPdfPath(draft.meta.filename),
+          };
+        } catch {
+          for (const createdKey of savedLocalPdfKeys) {
+            await documentStore(createdKey, 'delete').catch(() => {});
+          }
+          return { ok: false, error: 'Cannot store PDF locally. Check browser storage space and permissions.' };
+        }
+      }
+
       const { custom_logos: _omitted, ...cleanSocials } = migrateSocials(canonicalProfile.socials);
       const profileToSave: ProfileData = {
         ...canonicalProfile,
+        linkDocuments: pruneLinkDocuments(nextDocs, nextLinksLocal),
         socials: cleanSocials,
       };
 
-      const linksWrite = writeLocalStorageJson('cms-links', links);
-      if (!linksWrite.ok) return { ok: false, error: linksWrite.error };
+      const linksWrite = writeLocalStorageJson('cms-links', nextLinksLocal);
+      if (!linksWrite.ok) {
+        for (const createdKey of savedLocalPdfKeys) {
+          await documentStore(createdKey, 'delete').catch(() => {});
+        }
+        return { ok: false, error: linksWrite.error };
+      }
 
       const key = profileToSave.liquidGlass.backgroundImage;
       const previous = previousSnapshot?.profile.liquidGlass.backgroundImage;
@@ -395,16 +479,31 @@ export function useProfileData() {
         try {
           await wallpaperStore(key, wallpaper);
         } catch {
+          for (const createdKey of savedLocalPdfKeys) {
+            await documentStore(createdKey, 'delete').catch(() => {});
+          }
           return { ok: false, error: 'Cannot save wallpaper. Check browser storage space and permissions.' };
         }
       }
       const profileWrite = writeLocalStorageJson('cms-profile', profileToSave);
       if (!profileWrite.ok) {
         if (wallpaper && key) await wallpaperStore(key, 'delete').catch(() => {});
+        for (const createdKey of savedLocalPdfKeys) {
+          await documentStore(createdKey, 'delete').catch(() => {});
+        }
         return { ok: false, error: profileWrite.error };
       }
       if (previous?.startsWith('wallpaper:') && previous !== key) {
         await wallpaperStore(previous, 'delete').catch(() => {});
+      }
+
+      // Clean up superseded local PDF blobs after successful save
+      const prevDocs = previousSnapshot?.profile.linkDocuments || {};
+      const activePdfKeys = new Set(Object.values(profileToSave.linkDocuments || {}).map((d) => d.storageUrl));
+      for (const prevDoc of Object.values(prevDocs)) {
+        if (prevDoc.storageUrl.startsWith('pdf:') && !activePdfKeys.has(prevDoc.storageUrl)) {
+          await documentStore(prevDoc.storageUrl, 'delete').catch(() => {});
+        }
       }
 
       writeCachedAccentColor(normalizedAccent);
@@ -422,7 +521,7 @@ export function useProfileData() {
         }
       }
       clearNuxtData('public-profile');
-      return { ok: true, profile: profileToSave, links, customLogos: sanitizedLogos };
+      return { ok: true, profile: profileToSave, links: nextLinksLocal, customLogos: sanitizedLogos };
     }
 
     // Production / Supabase mode never falls back to local mock writes
@@ -432,6 +531,43 @@ export function useProfileData() {
 
     const activeId = targetProfileId || mode.publicProfileId;
     let nextProfile: ProfileData = { ...canonicalProfile };
+
+    // Upload newly selected PDF files to Supabase Storage before touching DB rows
+    const uploadedPdfUrls: Record<string, { url: string; path: string; meta: LinkDocumentMeta }> = {};
+    const uploadedPdfPaths: string[] = [];
+    const nextLinksInput = [...links];
+
+    for (let i = 0; i < nextLinksInput.length; i++) {
+      const link = nextLinksInput[i];
+      const draft = draftPdfs[link.id];
+      if (!draft) continue;
+      try {
+        const uploaded = await uploadPdfDocument(
+          supabase,
+          mode.supabaseStorageBucket,
+          draft.file,
+          draft.meta.filename,
+        );
+        uploadedPdfPaths.push(uploaded.path);
+        uploadedPdfUrls[link.id] = {
+          url: uploaded.url,
+          path: uploaded.path,
+          meta: {
+            ...draft.meta,
+            storageUrl: uploaded.url,
+          },
+        };
+        nextLinksInput[i] = {
+          ...link,
+          url: buildPublicPdfPath(draft.meta.filename),
+        };
+      } catch (error) {
+        for (const path of uploadedPdfPaths) {
+          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, path);
+        }
+        return { ok: false, error: error instanceof Error ? error.message : 'PDF upload failed.' };
+      }
+    }
 
     const previousRemoteWallpaper = previousSnapshot?.profile.liquidGlass.backgroundImage ?? null;
     let uploadedWallpaperPath: string | null = null;
@@ -502,7 +638,198 @@ export function useProfileData() {
       sanitizedLogos = uploadedLogos;
     }
 
-    // 1. Minimal diffed profile update (skip completely when only links changed)
+    // 1. Diffed & batched links persistence first (maps new-* IDs to real UUIDs before saving linkDocuments)
+    const prevLinks = previousSnapshot?.links ?? null;
+    let idsToDelete: string[] = [];
+
+    if (prevLinks) {
+      const currentExistingIds = new Set(
+        nextLinksInput.map((l) => l.id).filter((id) => !id.startsWith('new-')),
+      );
+      idsToDelete = prevLinks
+        .map((l) => l.id)
+        .filter((id) => !id.startsWith('new-') && !currentExistingIds.has(id));
+    } else {
+      const { data: dbLinks, error: fetchErr } = await supabase
+        .from('links')
+        .select('id')
+        .eq('profile_id', activeId);
+
+      if (fetchErr) {
+        for (const path of uploadedPdfPaths) {
+          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, path);
+        }
+        return { ok: false, error: fetchErr.message };
+      }
+
+      const currentExistingIds = new Set(
+        nextLinksInput.map((l) => l.id).filter((id) => !id.startsWith('new-')),
+      );
+      idsToDelete = (dbLinks || [])
+        .map((l) => String(l.id))
+        .filter((id) => !currentExistingIds.has(id));
+    }
+
+    if (idsToDelete.length > 0) {
+      const { error: deleteErr } = await supabase
+        .from('links')
+        .delete()
+        .in('id', idsToDelete)
+        .eq('profile_id', activeId);
+      if (deleteErr) {
+        for (const path of uploadedPdfPaths) {
+          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, path);
+        }
+        return { ok: false, error: deleteErr.message };
+      }
+    }
+
+    const prevLinkMap = new Map<string, { link: LinkItem; order: number }>();
+    if (prevLinks) {
+      prevLinks.forEach((item, index) => {
+        prevLinkMap.set(item.id, { link: item, order: index });
+      });
+    }
+
+    const toInsert: Array<{
+      tempIndex: number;
+      tempId: string;
+      payload: {
+        profile_id: string;
+        title: string;
+        description: string | null;
+        url: string;
+        icon_name: string;
+        featured: boolean;
+        is_active: boolean;
+        sort_order: number;
+      };
+    }> = [];
+
+    const toUpdate: Array<{
+      id: string;
+      payload: {
+        title: string;
+        description: string | null;
+        url: string;
+        icon_name: string;
+        featured: boolean;
+        is_active: boolean;
+        sort_order: number;
+      };
+    }> = [];
+
+    for (let i = 0; i < nextLinksInput.length; i++) {
+      const link = nextLinksInput[i];
+      if (link.id.startsWith('new-')) {
+        toInsert.push({
+          tempIndex: i,
+          tempId: link.id,
+          payload: {
+            profile_id: activeId,
+            title: link.title,
+            description: link.description || null,
+            url: link.url,
+            icon_name: link.icon,
+            featured: link.featured,
+            is_active: link.is_active !== false,
+            sort_order: i,
+          },
+        });
+      } else {
+        const prevEntry = prevLinkMap.get(link.id);
+        const hasChanged =
+          !prevEntry ||
+          prevEntry.order !== i ||
+          prevEntry.link.title !== link.title ||
+          (prevEntry.link.description || '') !== (link.description || '') ||
+          prevEntry.link.url !== link.url ||
+          prevEntry.link.icon !== link.icon ||
+          Boolean(prevEntry.link.featured) !== Boolean(link.featured) ||
+          (prevEntry.link.is_active !== false) !== (link.is_active !== false);
+
+        if (hasChanged) {
+          toUpdate.push({
+            id: link.id,
+            payload: {
+              title: link.title,
+              description: link.description || null,
+              url: link.url,
+              icon_name: link.icon,
+              featured: link.featured,
+              is_active: link.is_active !== false,
+              sort_order: i,
+            },
+          });
+        }
+      }
+    }
+
+    const finalLinks = [...nextLinksInput];
+    const idRemap = new Map<string, string>();
+
+    if (toInsert.length > 0) {
+      const { data: insertedRows, error: insertErr } = await supabase
+        .from('links')
+        .insert(toInsert.map((entry) => entry.payload))
+        .select(CMS_LINK_COLUMNS);
+
+      if (insertErr) {
+        for (const path of uploadedPdfPaths) {
+          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, path);
+        }
+        return { ok: false, error: insertErr.message };
+      }
+
+      const normalizedInserted = normalizeLinks((insertedRows || []) as DbLinkRow[], {
+        activeOnly: false,
+      });
+
+      toInsert.forEach((entry, idx) => {
+        const matched = normalizedInserted[idx];
+        if (matched) {
+          idRemap.set(entry.tempId, matched.id);
+          finalLinks[entry.tempIndex] = matched;
+        }
+      });
+    }
+
+    if (toUpdate.length > 0) {
+      const updateResults = await Promise.all(
+        toUpdate.map((entry) =>
+          supabase
+            .from('links')
+            .update(entry.payload)
+            .eq('id', entry.id)
+            .eq('profile_id', activeId),
+        ),
+      );
+
+      const failedUpdate = updateResults.find((r) => r.error);
+      if (failedUpdate?.error) {
+        for (const path of uploadedPdfPaths) {
+          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, path);
+        }
+        return { ok: false, error: failedUpdate.error.message };
+      }
+    }
+
+    // Reconcile linkDocuments against real link IDs and newly uploaded PDF Storage URLs
+    const nextDocs: LinkDocumentsMap = {};
+    for (const [oldId, doc] of Object.entries(prunedDocs)) {
+      const resolvedId = idRemap.get(oldId) || oldId;
+      nextDocs[resolvedId] = { ...doc, linkId: resolvedId };
+    }
+    for (const [oldId, uploaded] of Object.entries(uploadedPdfUrls)) {
+      const resolvedId = idRemap.get(oldId) || oldId;
+      nextDocs[resolvedId] = { ...uploaded.meta, linkId: resolvedId };
+    }
+    nextProfile = {
+      ...nextProfile,
+      linkDocuments: pruneLinkDocuments(nextDocs, finalLinks),
+    };
+
+    // 2. Minimal diffed profile update (skip completely when only links changed)
     const nextDbSocials = buildDbSocialsPayload(nextProfile, sanitizedLogos);
     const profilePatch: Record<string, unknown> = {};
 
@@ -550,6 +877,9 @@ export function useProfileData() {
         if (uploadedWallpaperPath) {
           await removeWallpaperIfOwned(supabase, mode.supabaseStorageBucket, uploadedWallpaperPath);
         }
+        for (const path of uploadedPdfPaths) {
+          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, path);
+        }
         return { ok: false, error: profileUpdateErr.message };
       }
 
@@ -559,168 +889,16 @@ export function useProfileData() {
       ) {
         await removeWallpaperIfOwned(supabase, mode.supabaseStorageBucket, previousRemoteWallpaper);
       }
-    }
 
-    // 2. Diffed & batched links persistence (avoid unnecessary SELECT, full rewrites, or refetch)
-    const prevLinks = previousSnapshot?.links ?? null;
-    let idsToDelete: string[] = [];
-
-    if (prevLinks) {
-      const currentExistingIds = new Set(
-        links.map((l) => l.id).filter((id) => !id.startsWith('new-')),
+      // Remove superseded or deleted remote PDF files after DB commit succeeds
+      const prevDocs = previousSnapshot?.profile.linkDocuments || {};
+      const activeStorageUrls = new Set(
+        Object.values(nextProfile.linkDocuments || {}).map((d) => d.storageUrl),
       );
-      idsToDelete = prevLinks
-        .map((l) => l.id)
-        .filter((id) => !id.startsWith('new-') && !currentExistingIds.has(id));
-    } else {
-      const { data: dbLinks, error: fetchErr } = await supabase
-        .from('links')
-        .select('id')
-        .eq('profile_id', activeId);
-
-      if (fetchErr) {
-        return { ok: false, error: fetchErr.message };
-      }
-
-      const currentExistingIds = new Set(
-        links.map((l) => l.id).filter((id) => !id.startsWith('new-')),
-      );
-      idsToDelete = (dbLinks || [])
-        .map((l) => String(l.id))
-        .filter((id) => !currentExistingIds.has(id));
-    }
-
-    if (idsToDelete.length > 0) {
-      const { error: deleteErr } = await supabase
-        .from('links')
-        .delete()
-        .in('id', idsToDelete)
-        .eq('profile_id', activeId);
-      if (deleteErr) {
-        return { ok: false, error: deleteErr.message };
-      }
-    }
-
-    const prevLinkMap = new Map<string, { link: LinkItem; order: number }>();
-    if (prevLinks) {
-      prevLinks.forEach((item, index) => {
-        prevLinkMap.set(item.id, { link: item, order: index });
-      });
-    }
-
-    const toInsert: Array<{
-      tempIndex: number;
-      payload: {
-        profile_id: string;
-        title: string;
-        description: string | null;
-        url: string;
-        icon_name: string;
-        featured: boolean;
-        is_active: boolean;
-        sort_order: number;
-      };
-    }> = [];
-
-    const toUpdate: Array<{
-      id: string;
-      payload: {
-        title: string;
-        description: string | null;
-        url: string;
-        icon_name: string;
-        featured: boolean;
-        is_active: boolean;
-        sort_order: number;
-      };
-    }> = [];
-
-    for (let i = 0; i < links.length; i++) {
-      const link = links[i];
-      if (link.id.startsWith('new-')) {
-        toInsert.push({
-          tempIndex: i,
-          payload: {
-            profile_id: activeId,
-            title: link.title,
-            description: link.description || null,
-            url: link.url,
-            icon_name: link.icon,
-            featured: link.featured,
-            is_active: link.is_active !== false,
-            sort_order: i,
-          },
-        });
-      } else {
-        const prevEntry = prevLinkMap.get(link.id);
-        const hasChanged =
-          !prevEntry ||
-          prevEntry.order !== i ||
-          prevEntry.link.title !== link.title ||
-          (prevEntry.link.description || '') !== (link.description || '') ||
-          prevEntry.link.url !== link.url ||
-          prevEntry.link.icon !== link.icon ||
-          Boolean(prevEntry.link.featured) !== Boolean(link.featured) ||
-          (prevEntry.link.is_active !== false) !== (link.is_active !== false);
-
-        if (hasChanged) {
-          toUpdate.push({
-            id: link.id,
-            payload: {
-              title: link.title,
-              description: link.description || null,
-              url: link.url,
-              icon_name: link.icon,
-              featured: link.featured,
-              is_active: link.is_active !== false,
-              sort_order: i,
-            },
-          });
+      for (const prevDoc of Object.values(prevDocs)) {
+        if (prevDoc.storageUrl && !activeStorageUrls.has(prevDoc.storageUrl)) {
+          await removeDocumentIfOwned(supabase, mode.supabaseStorageBucket, prevDoc.storageUrl);
         }
-      }
-    }
-
-    const finalLinks = [...links];
-
-    // Batch insert all newly added links in 1 request and map assigned UUIDs directly
-    if (toInsert.length > 0) {
-      const { data: insertedRows, error: insertErr } = await supabase
-        .from('links')
-        .insert(toInsert.map((entry) => entry.payload))
-        .select(CMS_LINK_COLUMNS);
-
-      if (insertErr) {
-        return { ok: false, error: insertErr.message };
-      }
-
-      const normalizedInserted = normalizeLinks((insertedRows || []) as DbLinkRow[], {
-        activeOnly: false,
-      });
-
-      // Match inserted rows back to their sort_order slot
-      toInsert.forEach((entry, idx) => {
-        const matched = normalizedInserted[idx];
-        if (matched) {
-          finalLinks[entry.tempIndex] = matched;
-        }
-      });
-    }
-
-    // Update only modified/reordered links concurrently
-    if (toUpdate.length > 0) {
-      const updateResults = await Promise.all(
-        toUpdate.map((entry) =>
-          supabase
-            .from('links')
-            .update(entry.payload)
-            .eq('id', entry.id)
-            .eq('profile_id', activeId),
-        ),
-      );
-
-      const failedUpdate = updateResults.find((r) => r.error);
-      if (failedUpdate?.error) {
-        return { ok: false, error: failedUpdate.error.message };
       }
     }
 
@@ -748,7 +926,10 @@ export function useProfileData() {
     }
     clearNuxtData('public-profile');
 
-    const revalidated = await triggerPublicRevalidation();
+    const activePdfPaths = finalLinks
+      .filter((l) => l.is_active !== false && isInternalPdfPath(l.url))
+      .map((l) => l.url);
+    const revalidated = await triggerPublicRevalidation(activePdfPaths);
 
     return {
       ok: true,

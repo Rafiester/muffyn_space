@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { shallowRef, nextTick, onBeforeUnmount } from 'vue';
+import type { DraftPdfsMap } from '../../../composables/useProfileData';
+import type { LinkDocumentsMap } from '../../../lib/pdfDocument';
 import type { LinkItem, MasterLogo } from '../../../types/cms';
 import AdminLinkEditorItem from '../LinkEditorItem/index.vue';
 
 const props = defineProps<{
   links: LinkItem[];
   customLogos?: readonly MasterLogo[];
+  linkDocuments?: LinkDocumentsMap;
+  draftPdfs?: DraftPdfsMap;
   saving?: boolean;
 }>();
 
@@ -14,6 +18,8 @@ const emit = defineEmits<{
   (e: 'linkChange', index: number, key: keyof LinkItem, value: LinkItem[keyof LinkItem]): void;
   (e: 'deleteLink', index: number): void;
   (e: 'reorderAll', reorderedLinks: LinkItem[]): void;
+  (e: 'pdfSelect', index: number, linkId: string, file: File): void;
+  (e: 'pdfRemove', index: number, linkId: string): void;
   (e: 'manageLogos'): void;
   (e: 'notify', message: string, type: 'success' | 'error' | 'warning' | 'info'): void;
 }>();
@@ -248,6 +254,8 @@ onBeforeUnmount(() => {
           :idx="idx"
           :total="links.length"
           :custom-logos="customLogos || []"
+          :saved-document="linkDocuments?.[link.id] || null"
+          :draft-pdf="draftPdfs?.[link.id] || null"
           :expanded="expandedLinkId === link.id"
           :is-reorder-mode="isReorderMode"
           :is-highlighted="highlightedLinkId === link.id"
@@ -256,6 +264,8 @@ onBeforeUnmount(() => {
           @link-change="(index, key, val) => emit('linkChange', index, key, val)"
           @move-link="handleMoveLink"
           @delete-link="(index) => emit('deleteLink', index)"
+          @pdf-select="(index, id, file) => emit('pdfSelect', index, id, file)"
+          @pdf-remove="(index, id) => emit('pdfRemove', index, id)"
           @manage-logos="emit('manageLogos')"
           @notify="(msg, type) => emit('notify', msg, type)"
         />
