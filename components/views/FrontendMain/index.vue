@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { glassStyle } from '../../../lib/liquidGlass';
 import { fieldNotesStyleToString } from '../../../lib/fieldNotes';
+import { useSmoothScroll } from '../../../composables/useSmoothScroll';
 import { useWallpaper } from '../../../composables/useWallpaper';
 import ThemeToggle from '../../ui/ThemeToggle/index.vue';
 import LinkCard from '../../profile/LinkCard/index.vue';
@@ -84,6 +85,9 @@ const accentColor = computed<string>(() =>
 );
 
 const unavailable = computed(() => !mode.isLocalMode && (Boolean(asyncError.value) || !profile.value));
+const { resize: resizeSmoothScroll, syncState: syncSmoothScroll } = useSmoothScroll({
+  enabled: () => !unavailable.value,
+});
 const errorMessage = computed(() => {
   if (!asyncError.value) return 'This space is not configured yet.';
   return asyncError.value.statusMessage || asyncError.value.message || 'Public profile is currently unavailable.';
@@ -294,6 +298,15 @@ const handleStorageChange = (e: StorageEvent) => {
 
 watch([theme, activeFontId, accentColor], () => {
   syncDocumentFontAndTheme();
+});
+
+watch(unavailable, () => {
+  syncSmoothScroll();
+});
+
+watch([theme, cleanLightLayout, () => links.value.length], async () => {
+  await nextTick();
+  resizeSmoothScroll();
 });
 
 onMounted(() => {
