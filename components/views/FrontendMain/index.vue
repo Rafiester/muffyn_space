@@ -76,6 +76,7 @@ const defaultProfileTheme = computed<ThemeId>(() =>
   normalizeTheme(profile.value?.active_theme, 'clean-light'),
 );
 const visitorThemeOverride = ref<ThemeId | null>(null);
+const mounted = ref(false);
 const theme = computed<ThemeId>(() => visitorThemeOverride.value || defaultProfileTheme.value);
 const cleanLightLayout = computed(() =>
   normalizeCleanLightLayout(profile.value?.cleanLightLayout),
@@ -118,6 +119,12 @@ const faviconUrl = computed(() => {
   return candidate && isSafeImageSrc(candidate) ? candidate : '/favicon.ico';
 });
 
+const THEME_ALLOWLIST_JSON = JSON.stringify(ALLOWED_THEMES);
+
+const prePaintThemeScript = mode.isLocalMode
+  ? `(function(){try{var a=${THEME_ALLOWLIST_JSON},d=document.documentElement,p=d.getAttribute('data-published-theme')||d.getAttribute('data-theme');var r=localStorage.getItem('cms-profile');if(r){var c=JSON.parse(r);var ct=c&&(c.active_theme||c.activeTheme);if(ct&&a.indexOf(ct)!==-1){p=ct;d.setAttribute('data-published-theme',p);}}var u=localStorage.getItem('user-theme'),b=localStorage.getItem('user-theme-base');if(u&&a.indexOf(u)!==-1&&b===p){d.setAttribute('data-theme',u);return;}if(u){localStorage.removeItem('user-theme');localStorage.removeItem('user-theme-base');}if(p&&a.indexOf(p)!==-1){d.setAttribute('data-theme',p);}}catch(e){}})();`
+  : `(function(){try{var a=${THEME_ALLOWLIST_JSON},d=document.documentElement,p=d.getAttribute('data-published-theme')||d.getAttribute('data-theme');var u=localStorage.getItem('user-theme'),b=localStorage.getItem('user-theme-base');if(u&&a.indexOf(u)!==-1&&b===p){d.setAttribute('data-theme',u);return;}if(u){localStorage.removeItem('user-theme');localStorage.removeItem('user-theme-base');}}catch(e){}})();`;
+
 useHead(() => {
   const linksHead: Array<Record<string, string>> = [
     { rel: 'icon', type: 'image/x-icon', href: faviconUrl.value },
@@ -142,8 +149,15 @@ useHead(() => {
     styleDeclarations.push(`--public-font-family: ${activeFontCss.value};`);
   }
 
+  const headTheme =
+    import.meta.server || mounted.value
+      ? theme.value
+      : (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme')) ||
+        theme.value;
+
   const htmlAttrs: Record<string, string | undefined> = {
-    'data-theme': theme.value,
+    'data-theme': headTheme,
+    'data-published-theme': defaultProfileTheme.value,
     'data-custom-font': activeFontId.value !== 'default' ? activeFontId.value : undefined,
     style: styleDeclarations.join(' '),
   };
@@ -154,11 +168,19 @@ useHead(() => {
     meta: [{ name: 'description', content: pageDescription.value }],
     link: linksHead,
     style: stylesHead,
+    script: [
+      {
+        key: 'muffyn-prepaint-theme',
+        innerHTML: prePaintThemeScript,
+        tagPosition: 'head',
+      },
+    ],
   };
 });
 
 const syncDocumentFontAndTheme = () => {
   if (typeof document === 'undefined') return;
+  document.documentElement.setAttribute('data-published-theme', defaultProfileTheme.value);
   document.documentElement.setAttribute('data-theme', theme.value);
   applyAccentTokensToDocument(publicAccentTokens.value);
 
@@ -174,7 +196,10 @@ const syncDocumentFontAndTheme = () => {
 const handleThemeChange = (newTheme: ThemeId) => {
   visitorThemeOverride.value = newTheme;
   if (typeof window !== 'undefined') {
-    try { localStorage.setItem('user-theme', newTheme); } catch { /* Keep this session's selection. */ }
+    try {
+      localStorage.setItem('user-theme', newTheme);
+      localStorage.setItem('user-theme-base', defaultProfileTheme.value);
+    } catch { /* Keep this session's selection. */ }
   }
   syncDocumentFontAndTheme();
 };
@@ -182,6 +207,13 @@ const handleThemeChange = (newTheme: ThemeId) => {
 const refreshLocalStorage = () => {
   if (!mode.isLocalMode) return;
   localOverride.value = loadLocalPublicPayload();
+  try {
+    const savedTheme = localStorage.getItem('user-theme') as ThemeId | null;
+    const savedBase = localStorage.getItem('user-theme-base') as ThemeId | null;
+    if (!savedTheme || !ALLOWED_THEMES.includes(savedTheme) || savedBase !== defaultProfileTheme.value) {
+      visitorThemeOverride.value = null;
+    }
+  } catch { /* Preserve session state on storage error. */ }
   syncDocumentFontAndTheme();
 };
 
@@ -208,10 +240,20 @@ onMounted(() => {
 
   try {
     const savedTheme = localStorage.getItem('user-theme') as ThemeId | null;
-    if (savedTheme && ALLOWED_THEMES.includes(savedTheme)) visitorThemeOverride.value = savedTheme;
+    const savedBase = localStorage.getItem('user-theme-base') as ThemeId | null;
+    if (savedTheme && ALLOWED_THEMES.includes(savedTheme) && savedBase === defaultProfileTheme.value) {
+      visitorThemeOverride.value = savedTheme;
+    } else if (savedTheme || savedBase) {
+      localStorage.removeItem('user-theme');
+      localStorage.removeItem('user-theme-base');
+    }
   } catch { /* Default to the published theme. */ }
 
+  mounted.value = true;
   syncDocumentFontAndTheme();
+  requestAnimationFrame(() => {
+    document.documentElement.setAttribute('data-theme-ready', 'true');
+  });
 });
 
 onBeforeUnmount(() => {
@@ -219,6 +261,8 @@ onBeforeUnmount(() => {
     window.removeEventListener('storage', handleStorageChange);
   }
   if (typeof document !== 'undefined') {
+    document.documentElement.removeAttribute('data-theme-ready');
+    document.documentElement.removeAttribute('data-published-theme');
     document.documentElement.removeAttribute('data-custom-font');
     document.documentElement.style.removeProperty('--public-font-family');
     clearAccentTokensFromDocument();
@@ -235,7 +279,7 @@ onBeforeUnmount(() => {
   <div
     v-else
     :data-custom-font="activeFontId !== 'default' ? activeFontId : undefined"
-    class="public-space min-h-screen w-full relative flex flex-col items-center justify-between pb-12 pt-6 transition-all duration-300"
+    class="public-space min-h-screen w-full relative flex flex-col items-center justify-between pb-12 pt-6"
     :style="liquidStyle"
     :class="{ portfolio: !classic }"
   >

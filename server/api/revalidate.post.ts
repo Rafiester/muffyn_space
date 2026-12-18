@@ -60,15 +60,14 @@ export default defineEventHandler(async (event) => {
 
   try {
     const origin = getRequestURL(event).origin;
-    const revalidateRes = await fetch(`${origin}/`, {
-      method: 'HEAD',
-      headers: {
-        'x-prerender-revalidate': bypassToken,
-      },
-    });
+    const headers = { 'x-prerender-revalidate': bypassToken };
+    const [rootRes] = await Promise.allSettled([
+      fetch(`${origin}/`, { method: 'HEAD', headers }),
+      fetch(`${origin}/_payload.json`, { method: 'HEAD', headers }),
+    ]);
     return {
       ok: true,
-      revalidated: revalidateRes.ok,
+      revalidated: rootRes.status === 'fulfilled' && rootRes.value.ok,
       mode: 'on-demand',
     };
   } catch {

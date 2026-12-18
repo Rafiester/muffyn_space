@@ -71,6 +71,7 @@ export default defineNuxtConfig({
   },
   experimental: {
     appManifest: false,
+    payloadExtraction: false,
   },
   compatibilityDate: '2024-04-03',
 });

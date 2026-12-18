@@ -392,6 +392,20 @@ export function useProfileData() {
       }
 
       writeCachedAccentColor(normalizedAccent);
+      if (
+        typeof window !== 'undefined' &&
+        previousSnapshot &&
+        (previousSnapshot.profile.active_theme || 'clean-light') !==
+          (profileToSave.active_theme || 'clean-light')
+      ) {
+        try {
+          localStorage.removeItem('user-theme');
+          localStorage.removeItem('user-theme-base');
+        } catch {
+          // Non-blocking visitor override cleanup
+        }
+      }
+      clearNuxtData('public-profile');
       return { ok: true, profile: profileToSave, links, customLogos: sanitizedLogos };
     }
 
@@ -695,6 +709,20 @@ export function useProfileData() {
       source: 'supabase',
     };
     writeCachedAccentColor(nextAccentForDb);
+    if (
+      typeof window !== 'undefined' &&
+      previousSnapshot &&
+      (previousSnapshot.profile.active_theme || 'clean-light') !==
+        (nextProfile.active_theme || 'clean-light')
+    ) {
+      try {
+        localStorage.removeItem('user-theme');
+        localStorage.removeItem('user-theme-base');
+      } catch {
+        // Non-blocking visitor override cleanup
+      }
+    }
+    clearNuxtData('public-profile');
 
     const revalidated = await triggerPublicRevalidation();
 

@@ -139,11 +139,11 @@ defineExpose({
 </script>
 
 <template>
-  <div class="w-full min-w-0">
+  <section class="cms-surface-card p-6 w-full min-w-0">
     <!-- Lightweight Empty State -->
     <div
       v-if="rows.length === 0"
-      class="py-12 px-4 text-center flex flex-col items-center gap-3 border-y border-[var(--cms-border-subtle)]"
+      class="py-6 px-2 text-center flex flex-col items-center gap-3"
     >
       <div class="space-y-1">
         <h3 class="cms-card-title">No social links yet</h3>
@@ -167,7 +167,7 @@ defineExpose({
     <template v-else>
       <!-- Desktop Column Labels (Once Above List) -->
       <div
-        class="hidden md:grid md:grid-cols-[minmax(220px,28%)_minmax(0,1fr)_40px] md:items-center md:gap-4 pb-2.5 text-[13px] leading-[18px] font-medium text-[var(--cms-text-secondary)]"
+        class="hidden md:grid md:grid-cols-[minmax(220px,28%)_minmax(0,1fr)_40px] md:items-center md:gap-4 pb-3 text-[13px] leading-[18px] font-medium text-[var(--cms-text-secondary)]"
         aria-hidden="true"
       >
         <span>Platform</span>
@@ -175,11 +175,11 @@ defineExpose({
         <span class="text-right">Actions</span>
       </div>
 
-      <div class="divide-y divide-[var(--cms-border-subtle)] border-y border-[var(--cms-border-subtle)]">
+      <div class="divide-y divide-[var(--cms-border-subtle)] md:border-t border-b border-[var(--cms-border-subtle)]">
         <div
           v-for="(row, index) in rows"
           :key="`social-row-${index}`"
-          class="grid grid-cols-[minmax(0,1fr)_44px] md:grid-cols-[minmax(220px,28%)_minmax(0,1fr)_40px] items-start gap-x-3 gap-y-2.5 md:gap-4 py-3.5"
+          class="grid grid-cols-[minmax(0,1fr)_44px] md:grid-cols-[minmax(220px,28%)_minmax(0,1fr)_40px] items-start gap-x-3 gap-y-2.5 md:gap-4 py-3.5 max-md:first:pt-0"
         >
           <!-- Platform Logo Selector (Col 1 Row 1) -->
           <div class="col-start-1 row-start-1 min-w-0">
@@ -283,5 +283,5 @@ defineExpose({
         </p>
       </div>
     </template>
-  </div>
+  </section>
 </template>

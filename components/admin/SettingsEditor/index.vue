@@ -301,7 +301,7 @@ onMounted(() => {
               Search snippet preview
             </div>
             <div class="max-w-2xl space-y-1">
-              <div class="text-[15px] leading-[22px] font-medium text-[var(--cms-primary-text)] break-words">
+              <div class="search-snippet-title text-[15px] leading-[22px] font-medium break-words">
                 {{ settings.meta_title || 'Alex Rivera | Creative Technologist' }}
               </div>
               <div class="text-[12px] leading-[16px] font-normal text-[var(--cms-mint-fg)] truncate">
@@ -650,3 +650,13 @@ onMounted(() => {
     />
   </div>
 </template>
+
+<style scoped>
+.search-snippet-title {
+  color: #1A0DAB;
+}
+
+:global([data-cms-theme="dark"]) .search-snippet-title {
+  color: #8AB4F8;
+}
+</style>

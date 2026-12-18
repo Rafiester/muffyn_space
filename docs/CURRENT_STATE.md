@@ -51,8 +51,7 @@ Clean Light (owner-configured `Bento Grid` / `Classic List` via CMS `Layout Styl
 ## 5. High-Priority Functional & UI Bugs Found
 
 - *(Resolved in Phase 0.2)* Local mode now filters `is_active !== false` links, preserves intentionally empty link lists, removes `UserManager` multi-user workflow, validates URLs/uploads, and configures `routeRules: { '/th3w3b4dm1n/**': { ssr: false } }`.
-- `FrontendMain/index.vue` (L185, L232): `localStorage.getItem('user-theme')` always overrides CMS `active_theme`.
-- *(Resolved in Phase 2.1)* `ProfileFooter/index.vue` now renders the unified global copyright `© 2026 Rafi Ramadhan` across all 6 public themes without profile-name dependency or `uppercase` transform; `ThemeToggle/index.vue` replaced its Teleported backdrop with a document `pointerdown` outside-click listener to prevent `isolation: isolate` stacking-context click interception. Remaining public issue: visitor `user-theme` override precedence policy (`OPEN-07`).
+- *(Resolved in Phase 2.1)* `ProfileFooter/index.vue` now renders the unified global copyright `© 2026 Rafi Ramadhan` across all 6 public themes without profile-name dependency or `uppercase` transform; `ThemeToggle/index.vue` replaced its Teleported backdrop with a document `pointerdown` outside-click listener; `FrontendMain/index.vue` + `useProfileData.ts` now scope `user-theme` overrides via `user-theme-base` and automatically invalidate outdated visitor overrides whenever the published CMS theme changes.
 
 ## 6. Pending Owner Decisions
 
