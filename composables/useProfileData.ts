@@ -19,6 +19,7 @@ import {
   migrateLinkInlineImages,
   migrateSocialInlineImages,
   normalizeCustomLogos,
+  resolveEditableLogos,
   resolveMasterLogo,
 } from '../lib/logoRegistry';
 import { normalizePublicFont } from '../lib/publicFonts';
@@ -133,6 +134,7 @@ function buildDbSocialsPayload(
     liquid_glass: profile.liquidGlass,
     field_notes: normalizeFieldNotes(profile.fieldNotes),
     link_documents: normalizeLinkDocuments(profile.linkDocuments),
+    logos_initialized: Boolean(profile.logosInitialized),
     custom_logos: sanitizedLogos,
   };
 }
@@ -177,7 +179,7 @@ export function useProfileData() {
   const loadLocal = (options: { activeOnly: boolean }): LoadDataResult => {
     const storedProfile = readLocalStorageJson<Record<string, unknown>>('cms-profile');
     const storedLinks = readLocalStorageJson<unknown>('cms-links');
-    const localLogos = loadLocalCustomLogos();
+    const localLogos = loadLocalCustomLogos(Boolean(storedProfile.data?.logosInitialized));
 
     // Preserve intentionally empty arrays in cms-links; only seed from mockData when absent
     const baseLinks = storedLinks.exists
@@ -268,7 +270,7 @@ export function useProfileData() {
       const bundle = normalizeLoadedBundle(
         rawRow,
         baseLinks,
-        normalizeCustomLogos(rawSocials?.custom_logos),
+        resolveEditableLogos(rawSocials?.custom_logos, Boolean(rawSocials?.logos_initialized)),
       );
 
       const loaded: LoadDataResult = {
@@ -306,16 +308,17 @@ export function useProfileData() {
   ): string | null => {
     for (const [key, card] of getSocialCardEntries(profile.socials)) {
       const iconId = (card.logoId || card.icon || '').trim();
-      const logo = resolveMasterLogo(iconId, customLogos);
-      if (!logo) {
+      if (!iconId) {
         return `Please select a platform logo for social link (${key}).`;
       }
+      const logo = resolveMasterLogo(iconId, customLogos);
+      const displayName = logo?.name || 'Social link';
       if (!card.url || !card.url.trim()) {
-        return `Destination URL is required for ${logo.name}.`;
+        return `Destination URL is required for ${displayName}.`;
       }
       const res = validateExternalUrl(card.url);
       if (!res.valid) {
-        return `Invalid URL for ${logo.name}: ${res.reason}`;
+        return `Invalid URL for ${displayName}: ${res.reason}`;
       }
     }
 

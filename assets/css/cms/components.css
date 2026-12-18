@@ -353,3 +353,38 @@ body.cms-app-body > #__nuxt {
     display: none !important;
   }
 }
+
+/* Smooth Lottie-style Save Button Animations */
+@keyframes cms-save-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cms-save-check-draw {
+  0% {
+    stroke-dashoffset: 24;
+    opacity: 0.4;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.cms-save-spinner {
+  animation: cms-save-spin 0.72s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.cms-save-check path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: cms-save-check-draw 0.24s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cms-save-spinner,
+  .cms-save-check path {
+    animation: none;
+  }
+}

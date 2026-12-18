@@ -54,19 +54,18 @@ const platformOptions = computed<CmsSelectOption[]>(() =>
   allLogos.value.map((logo) => ({
     value: logo.id,
     label: logo.name,
-    group: logo.source === 'builtin' ? 'Built-in' : 'Custom',
   }))
 );
 
 const getRowLogoId = (card: SocialCard): string => {
   const candidate = (card.logoId || card.icon || '').trim();
   const resolved = resolveMasterLogo(candidate, props.customLogos);
-  return resolved ? resolved.id : '';
+  return resolved ? resolved.id : candidate;
 };
 
 const getPlatformName = (card: SocialCard): string => {
   const candidate = (card.logoId || card.icon || '').trim();
-  return resolveMasterLogo(candidate, props.customLogos)?.name || '';
+  return resolveMasterLogo(candidate, props.customLogos)?.name || (candidate ? 'Fallback icon' : '');
 };
 
 const getPlatformError = (card: SocialCard): string | null => {

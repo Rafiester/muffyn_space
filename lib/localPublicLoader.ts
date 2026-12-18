@@ -7,10 +7,11 @@ import {
   typedMockData,
 } from './dataNormalizer';
 import {
+  BUILTIN_LOGOS,
   migrateLinkInlineImages,
   migrateSocialInlineImages,
   NO_LINK_ICON,
-  normalizeCustomLogos,
+  resolveEditableLogos,
   resolveMasterLogo,
 } from './logoRegistry';
 import type { LinkItem, MasterLogo, ProfileData } from '../types/cms';
@@ -73,7 +74,7 @@ export function getDefaultMockPublicPayload(): PublicSpacePayload {
       socials: publicSocials,
     },
     links: baseLinks,
-    customLogos: [],
+    customLogos: [...BUILTIN_LOGOS],
   };
 }
 
@@ -97,9 +98,10 @@ export function loadLocalPublicPayload(): PublicSpacePayload {
         { activeOnly: true },
       );
 
-  const baseLogos = storedLogos.exists && !storedLogos.error
-    ? normalizeCustomLogos(storedLogos.data)
-    : [];
+  const baseLogos = resolveEditableLogos(
+    storedLogos.exists && !storedLogos.error ? storedLogos.data : [],
+    Boolean(profile.logosInitialized),
+  );
 
   const migratedSocials = migrateSocialInlineImages(cleanedSocials, baseLogos);
   const migratedLinks = migrateLinkInlineImages(baseLinks, migratedSocials.customLogos);

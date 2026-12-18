@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue';
 import {
-  formatLogoDeleteBlockedMessage,
+  formatLogoDeleteConfirmMessage,
   formatLogoUsageTooltip,
   getAllMasterLogos,
   getLogoUsageStats,
@@ -21,7 +21,7 @@ const {
 
 const emit = defineEmits<{
   (e: 'addLogo', payload: { name: string; image: string }): void;
-  (e: 'updateLogo', payload: { id: string; name: string; image: string }): void;
+  (e: 'updateLogo', payload: { id: string; name: string; image?: string }): void;
   (e: 'deleteLogo', id: string): void;
   (e: 'notify', message: string, type: 'success' | 'error' | 'warning' | 'info'): void;
 }>();
@@ -38,15 +38,14 @@ const openAddModal = () => {
 };
 
 const openEditModal = (logo: MasterLogo) => {
-  if (logo.source !== 'custom') return;
   editingLogo.value = logo;
   dialogOpen.value = true;
 };
 
-const handleSaveDialog = (payload: { id?: string; name: string; image: string }) => {
+const handleSaveDialog = (payload: { id?: string; name: string; image?: string }) => {
   if (payload.id) {
     emit('updateLogo', { id: payload.id, name: payload.name, image: payload.image });
-  } else {
+  } else if (payload.image) {
     emit('addLogo', { name: payload.name, image: payload.image });
   }
   dialogOpen.value = false;
@@ -56,15 +55,15 @@ const handleSaveDialog = (payload: { id?: string; name: string; image: string })
 const getUsage = (logoId: string) =>
   getLogoUsageStats(logoId, socials, links, customLogos);
 
+const deleteConfirmDescription = computed(() => {
+  if (!deleteTarget.value) return '';
+  return formatLogoDeleteConfirmMessage(
+    deleteTarget.value.name,
+    getUsage(deleteTarget.value.id),
+  );
+});
+
 const requestDeleteLogo = (logo: MasterLogo) => {
-  if (logo.source !== 'custom') return;
-
-  const usage = getUsage(logo.id);
-  if (usage.total > 0) {
-    emit('notify', formatLogoDeleteBlockedMessage(usage), 'warning');
-    return;
-  }
-
   deleteTarget.value = logo;
 };
 
@@ -72,13 +71,6 @@ const confirmDeleteLogo = () => {
   if (!deleteTarget.value) return;
   const targetId = deleteTarget.value.id;
   deleteTarget.value = null;
-
-  const usage = getUsage(targetId);
-  if (usage.total > 0) {
-    emit('notify', formatLogoDeleteBlockedMessage(usage), 'warning');
-    return;
-  }
-
   emit('deleteLogo', targetId);
 };
 </script>
@@ -88,9 +80,9 @@ const confirmDeleteLogo = () => {
     <!-- Compact Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="min-w-0">
-        <h2 class="cms-section-title">Master Logo</h2>
+        <h2 class="cms-section-title">Logo</h2>
         <p class="cms-supporting-text mt-0.5">
-          Manage reusable platform logos for your social links.
+          Manage reusable platform logos for your links and social icons.
         </p>
       </div>
 
@@ -114,7 +106,6 @@ const confirmDeleteLogo = () => {
             <tr class="bg-[var(--cms-canvas)] border-b border-[var(--cms-border-subtle)] text-[13px] leading-[18px] font-medium text-[var(--cms-text-secondary)]">
               <th scope="col" class="py-3 px-4 sm:px-5 w-[76px]">Logo</th>
               <th scope="col" class="py-3 px-4 sm:px-5">Platform name</th>
-              <th scope="col" class="py-3 px-4 sm:px-5 w-[130px]">Source</th>
               <th scope="col" class="py-3 px-4 sm:px-5 w-[110px]">Used by</th>
               <th scope="col" class="py-3 px-4 sm:px-5 w-[112px] text-right">Actions</th>
             </tr>
@@ -143,16 +134,6 @@ const confirmDeleteLogo = () => {
                 {{ logo.name }}
               </td>
 
-              <!-- Source -->
-              <td class="py-3 px-4 sm:px-5 whitespace-nowrap">
-                <AdminUiCmsBadge v-if="logo.source === 'builtin'" tone="neutral">
-                  Built-in
-                </AdminUiCmsBadge>
-                <AdminUiCmsBadge v-else tone="lavender">
-                  Custom
-                </AdminUiCmsBadge>
-              </td>
-
               <!-- Used by -->
               <td class="py-3 px-4 sm:px-5 whitespace-nowrap">
                 <AdminUiCmsTooltip :text="formatLogoUsageTooltip(getUsage(logo.id))">
@@ -171,7 +152,7 @@ const confirmDeleteLogo = () => {
 
               <!-- Actions -->
               <td class="py-3 px-4 sm:px-5 text-right whitespace-nowrap">
-                <div v-if="logo.source === 'custom'" class="inline-flex items-center justify-end gap-1">
+                <div class="inline-flex items-center justify-end gap-1">
                   <AdminUiCmsTooltip text="Edit logo">
                     <template #default="{ tooltipId }">
                       <button
@@ -204,10 +185,6 @@ const confirmDeleteLogo = () => {
                     </template>
                   </AdminUiCmsTooltip>
                 </div>
-
-                <span v-else class="text-[12px] leading-[16px] font-light text-[var(--cms-text-subtle)]">
-                  Protected
-                </span>
               </td>
             </tr>
           </tbody>
@@ -215,7 +192,7 @@ const confirmDeleteLogo = () => {
       </div>
     </div>
 
-    <!-- Add / Edit Custom Logo Modal (Lazy-loaded on demand) -->
+    <!-- Add / Edit Logo Modal (Lazy-loaded on demand) -->
     <LazyAdminMasterLogoDialog
       v-if="dialogOpen"
       :open="dialogOpen"
@@ -224,11 +201,11 @@ const confirmDeleteLogo = () => {
       @close="dialogOpen = false"
     />
 
-    <!-- Delete Custom Logo Confirmation Dialog -->
+    <!-- Delete Logo Confirmation Dialog -->
     <AdminUiCmsDialog
       :open="deleteTarget !== null"
       :title="`Delete &ldquo;${deleteTarget?.name || 'this logo'}&rdquo;?`"
-      description="This custom logo will be removed from your draft Master Logo list. Save changes to persist."
+      :description="deleteConfirmDescription"
       confirm-label="Delete logo"
       cancel-label="Cancel"
       tone="danger"

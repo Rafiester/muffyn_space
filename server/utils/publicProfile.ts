@@ -11,7 +11,7 @@ import {
 import {
   migrateLinkInlineImages,
   migrateSocialInlineImages,
-  normalizeCustomLogos,
+  resolveEditableLogos,
 } from '../../lib/logoRegistry';
 import type { ProfileData } from '../../types/cms';
 
@@ -48,7 +48,10 @@ function buildPublicPayload(
 
   const profile = normalizeProfile(rawRow);
   const cleanedSocials = stripEmptySocialSlots(profile.socials);
-  const baseLogos = normalizeCustomLogos(rawSocials?.custom_logos);
+  const baseLogos = resolveEditableLogos(
+    rawSocials?.custom_logos,
+    Boolean(profile.logosInitialized),
+  );
   const baseLinks = normalizeLinks(rawLinks, { activeOnly: true });
 
   const migratedSocials = migrateSocialInlineImages(cleanedSocials, baseLogos);
@@ -72,6 +75,7 @@ function buildPublicPayload(
     clean_light_layout: _cll,
     field_notes: _fn,
     link_documents: _ld,
+    logos_initialized: _li,
     ...publicSocials
   } = migratedSocials.socials;
   const trimmedGlass =

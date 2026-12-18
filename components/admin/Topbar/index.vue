@@ -62,13 +62,13 @@ const sectionLabels: Record<AdminTabType, string> = {
         <template v-if="activeTab === 'settings' && settingsTab === 'appearance'">
           <span class="text-[var(--cms-border-default)] select-none" aria-hidden="true">/</span>
           <span class="font-normal text-[var(--cms-text-secondary)] truncate">
-            Appearance
+            Themes
           </span>
         </template>
         <template v-else-if="activeTab === 'settings' && settingsTab === 'master-logo'">
           <span class="text-[var(--cms-border-default)] select-none" aria-hidden="true">/</span>
           <span class="font-normal text-[var(--cms-text-secondary)] truncate">
-            Master Logo
+            Logo
           </span>
         </template>
       </nav>

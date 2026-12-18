@@ -5,7 +5,7 @@ import type { Subscription } from '@supabase/supabase-js';
 import '../../../assets/css/cms/index.css';
 import { useCmsAuth } from '../../../composables/useCmsAuth';
 import { useCmsTheme } from '../../../composables/useCmsTheme';
-import { useProfileData, type DraftPdfsMap } from '../../../composables/useProfileData';
+import { useProfileData, type CmsPersistedSnapshot, type DraftPdfsMap } from '../../../composables/useProfileData';
 import { buildPublicPdfPath, generateCvPdfFilename, isInternalPdfPath } from '../../../lib/pdfDocument';
 import {
   DEFAULT_ACCENT_COLOR,
@@ -15,8 +15,6 @@ import {
 import { extractSocialCards, normalizeProfile } from '../../../lib/dataNormalizer';
 import { inferImageMimeType, validateTwitterUsername } from '../../../lib/seo';
 import {
-  formatLogoDeleteBlockedMessage,
-  getLogoUsageStats,
   getSocialCardEntries,
   resolveMasterLogo,
   SOCIAL_CARD_KEYS,
@@ -52,6 +50,7 @@ const { loadCmsData: fetchCmsData, saveCmsData, clearCmsCache } = useProfileData
 const mounted = shallowRef(false);
 const loading = shallowRef(true);
 const saving = shallowRef(false);
+const saveSuccess = shallowRef(false);
 const saveError = shallowRef(false);
 const toast = shallowRef<CmsToastMessage | null>(null);
 const mobileSidebarOpen = shallowRef(false);
@@ -67,6 +66,7 @@ const draftWallpaper = shallowRef<Blob>();
 const draftPdfs = ref<DraftPdfsMap>({});
 const processingWallpaper = ref(false);
 const savedSnapshot = shallowRef('');
+const lastSavedBundle = shallowRef<CmsPersistedSnapshot | null>(null);
 const showDiscardDialog = shallowRef(false);
 const deleteTargetIndex = shallowRef<number | null>(null);
 const linksManagerRef = useTemplateRef<InstanceType<typeof AdminLinksManager>>('linksManager');
@@ -154,6 +154,15 @@ const formatSessionTimeOnly = (isoString: string) => {
 };
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let saveSuccessTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearSaveSuccess = () => {
+  saveSuccess.value = false;
+  if (saveSuccessTimer) {
+    clearTimeout(saveSuccessTimer);
+    saveSuccessTimer = null;
+  }
+};
 
 const showToast = (message: string, type: CmsToastMessage['type']) => {
   if (toastTimer) {
@@ -212,11 +221,12 @@ onMounted(async () => {
   const loadedAccent = parseHexColor(result.profile.accentColor) ?? DEFAULT_ACCENT_COLOR;
   lastValidAccent.value = loadedAccent;
   setCmsAccent(loadedAccent);
-  savedSnapshot.value = JSON.stringify({
+  lastSavedBundle.value = {
     profile: result.profile,
     links: result.links,
     customLogos: result.customLogos,
-  });
+  };
+  savedSnapshot.value = JSON.stringify(lastSavedBundle.value);
 
   if (result.error) {
     showToast(result.error, 'error');
@@ -243,6 +253,9 @@ onBeforeUnmount(() => {
   }
   if (toastTimer) {
     clearTimeout(toastTimer);
+  }
+  if (saveSuccessTimer) {
+    clearTimeout(saveSuccessTimer);
   }
   authSubscription?.unsubscribe();
 });
@@ -291,6 +304,8 @@ let customLogoSeq = 0;
 
 const handleAddCustomLogo = (payload: { name: string; image: string }) => {
   saveError.value = false;
+  clearSaveSuccess();
+  profile.value = { ...profile.value, logosInitialized: true };
   const id = `custom-${Date.now()}-${++customLogoSeq}-${Math.random().toString(36).slice(2, 5)}`;
   customLogos.value = [
     ...customLogos.value,
@@ -303,22 +318,31 @@ const handleAddCustomLogo = (payload: { name: string; image: string }) => {
   ];
 };
 
-const handleUpdateCustomLogo = (payload: { id: string; name: string; image: string }) => {
+const handleUpdateCustomLogo = (payload: { id: string; name: string; image?: string }) => {
   saveError.value = false;
-  customLogos.value = customLogos.value.map((item) =>
-    item.id === payload.id
-      ? { ...item, name: payload.name, image: payload.image }
-      : item
-  );
+  clearSaveSuccess();
+  profile.value = { ...profile.value, logosInitialized: true };
+  customLogos.value = customLogos.value.map((item) => {
+    if (item.id !== payload.id) return item;
+    if (payload.image) {
+      return {
+        id: item.id,
+        name: payload.name,
+        source: 'custom',
+        image: payload.image,
+      };
+    }
+    return {
+      ...item,
+      name: payload.name,
+    };
+  });
 };
 
 const handleDeleteCustomLogo = (id: string) => {
-  const usage = getLogoUsageStats(id, profile.value.socials, links.value, customLogos.value);
-  if (usage.total > 0) {
-    showToast(formatLogoDeleteBlockedMessage(usage), 'warning');
-    return;
-  }
   saveError.value = false;
+  clearSaveSuccess();
+  profile.value = { ...profile.value, logosInitialized: true };
   customLogos.value = customLogos.value.filter((item) => item.id !== id);
 };
 
@@ -438,8 +462,7 @@ const saveAllChanges = async () => {
   for (let i = 0; i < socialEntries.length; i++) {
     const [, card] = socialEntries[i];
     const logoId = (card.logoId || card.icon || '').trim();
-    const logo = resolveMasterLogo(logoId, customLogos.value);
-    if (!logo) {
+    if (!logoId) {
       saveError.value = true;
       activeTab.value = 'profile';
       await nextTick();
@@ -447,12 +470,14 @@ const saveAllChanges = async () => {
       showToast(`Social link #${i + 1}: Please select a platform logo.`, 'error');
       return;
     }
+    const logo = resolveMasterLogo(logoId, customLogos.value);
+    const displayName = logo?.name || 'Social link';
     if (!card.url || !card.url.trim()) {
       saveError.value = true;
       activeTab.value = 'profile';
       await nextTick();
       await socialsEditorRef.value?.focusInvalidSocial(i, 'url');
-      showToast(`${logo.name}: Destination URL is required.`, 'error');
+      showToast(`${displayName}: Destination URL is required.`, 'error');
       return;
     }
     const res = validateExternalUrl(card.url);
@@ -461,7 +486,7 @@ const saveAllChanges = async () => {
       activeTab.value = 'profile';
       await nextTick();
       await socialsEditorRef.value?.focusInvalidSocial(i, 'url');
-      showToast(`${logo.name}: ${res.reason || 'Invalid destination URL.'}`, 'error');
+      showToast(`${displayName}: ${res.reason || 'Invalid destination URL.'}`, 'error');
       return;
     }
   }
@@ -517,20 +542,17 @@ const saveAllChanges = async () => {
 
   socialsEditorRef.value?.clearValidationState();
   linksManagerRef.value?.clearValidationState();
+  clearSaveSuccess();
   saving.value = true;
+
+  // Yield a paint frame so the Saving… spinner renders immediately before serialization/uploads
+  await nextTick();
+  if (typeof window !== 'undefined') {
+    await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+  }
+
   try {
-    let previousSnapshot: {
-      profile: ProfileData;
-      links: LinkItem[];
-      customLogos: MasterLogo[];
-    } | null = null;
-    if (savedSnapshot.value) {
-      try {
-        previousSnapshot = JSON.parse(savedSnapshot.value);
-      } catch {
-        previousSnapshot = null;
-      }
-    }
+    const previousSnapshot = lastSavedBundle.value;
 
     const result = await saveCmsData(
       profile.value,
@@ -559,11 +581,20 @@ const saveAllChanges = async () => {
       customLogos.value = result.customLogos;
     }
 
-    savedSnapshot.value = JSON.stringify({
+    lastSavedBundle.value = {
       profile: profile.value,
       links: links.value,
       customLogos: customLogos.value,
-    });
+    };
+    savedSnapshot.value = JSON.stringify(lastSavedBundle.value);
+
+    if (!result.skipped) {
+      saveSuccess.value = true;
+      saveSuccessTimer = setTimeout(() => {
+        saveSuccess.value = false;
+      }, 1600);
+    }
+
     showToast(
       result.skipped
         ? 'No unsaved changes to save.'
@@ -994,7 +1025,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
         <template v-else-if="activeTab === 'settings'">
           <AdminUiCmsPageHeader
             title="Settings"
-            description="Manage your website preferences, search metadata, and appearance."
+            description="Manage your website preferences, search metadata, and themes."
           >
             <template v-if="hasUnsavedChanges" #badge>
               <AdminUiCmsBadge tone="yellow" dot>Unsaved changes</AdminUiCmsBadge>
@@ -1072,21 +1103,33 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
           <button
             type="button"
             :disabled="saving || processingWallpaper"
-            class="cms-btn cms-btn-primary w-full sm:w-auto min-w-[140px] sm:h-10"
+            class="cms-btn cms-btn-primary w-full sm:w-auto min-w-[148px] sm:h-10"
             @click="saveAllChanges"
           >
             <svg
               v-if="saving"
-              class="animate-spin h-4 w-4 text-[var(--cms-primary-fg)]"
+              class="cms-save-spinner w-4 h-4 text-[var(--cms-primary-fg)] shrink-0"
               xmlns="http://www.w3.org/2000/svg"
               fill="none"
               viewBox="0 0 24 24"
               aria-hidden="true"
             >
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+              <circle class="opacity-25" cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="2.5" />
+              <path class="cms-save-arc" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M12 2.5a9.5 9.5 0 0 1 9.5 9.5" />
             </svg>
-            <span>{{ saving ? 'Saving…' : 'Save changes' }}</span>
+            <svg
+              v-else-if="saveSuccess"
+              class="cms-save-check w-4 h-4 text-[var(--cms-primary-fg)] shrink-0"
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="2.4"
+              aria-hidden="true"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>{{ saving ? 'Saving…' : saveSuccess ? 'Saved' : 'Save changes' }}</span>
           </button>
         </div>
       </footer>

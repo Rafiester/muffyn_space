@@ -111,8 +111,11 @@ export async function uploadPdfDocument(
       : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const stem = publicFilename.replace(/\.pdf$/i, '');
   const path = `documents/${stem}-${uniqueSuffix}.pdf`;
+  const pdfBlob = file.type === 'application/pdf'
+    ? file
+    : new Blob([file], { type: 'application/pdf' });
   const storage = client.storage.from(bucket);
-  const { error } = await storage.upload(path, file, {
+  const { error } = await storage.upload(path, pdfBlob, {
     cacheControl: '31536000',
     contentType: 'application/pdf',
     upsert: false,

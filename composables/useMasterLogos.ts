@@ -1,19 +1,19 @@
 import { readLocalStorageJson, writeLocalStorageJson } from '../lib/dataNormalizer';
-import { normalizeCustomLogos } from '../lib/logoRegistry';
+import { normalizeCustomLogos, resolveEditableLogos } from '../lib/logoRegistry';
 import type { MasterLogo } from '../types/cms';
 
 export const MASTER_LOGOS_STORAGE_KEY = 'muffyn-master-logos';
 
 export function useMasterLogos() {
-  const loadLocalCustomLogos = (): { logos: MasterLogo[]; error?: string } => {
+  const loadLocalCustomLogos = (initialized = false): { logos: MasterLogo[]; error?: string } => {
     const stored = readLocalStorageJson<unknown>(MASTER_LOGOS_STORAGE_KEY);
     if (!stored.exists) {
-      return { logos: [] };
+      return { logos: resolveEditableLogos([], initialized) };
     }
     if (stored.error) {
-      return { logos: [], error: stored.error };
+      return { logos: resolveEditableLogos([], initialized), error: stored.error };
     }
-    return { logos: normalizeCustomLogos(stored.data) };
+    return { logos: resolveEditableLogos(stored.data, initialized) };
   };
 
   const saveLocalCustomLogos = (logos: readonly MasterLogo[]): { ok: boolean; error?: string } => {

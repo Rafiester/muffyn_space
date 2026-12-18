@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { BUILTIN_LOGO_SHAPES, NO_LINK_ICON, resolveMasterLogo } from '../../lib/logoRegistry';
+import {
+  BUILTIN_LOGO_SHAPES,
+  NEUTRAL_FALLBACK_SHAPE,
+  NO_LINK_ICON,
+  resolveMasterLogo,
+} from '../../lib/logoRegistry';
 import { isSafeImageSrc } from '../../lib/validation';
 import type { MasterLogo } from '../../types/cms';
 
@@ -31,8 +36,11 @@ const customImageSrc = computed(() => {
 });
 
 const builtinShape = computed(() => {
-  const key = resolved.value?.iconKey || resolved.value?.id || 'globe';
-  return BUILTIN_LOGO_SHAPES[key] || BUILTIN_LOGO_SHAPES.globe;
+  if (!resolved.value) {
+    return NEUTRAL_FALLBACK_SHAPE;
+  }
+  const key = resolved.value.iconKey || resolved.value.id;
+  return BUILTIN_LOGO_SHAPES[key] || NEUTRAL_FALLBACK_SHAPE;
 });
 </script>
 

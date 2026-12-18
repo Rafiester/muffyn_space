@@ -2,6 +2,8 @@
 import { shallowRef, watch, nextTick, onBeforeUnmount, useId, useTemplateRef } from 'vue';
 import { useCmsTheme } from '../../../composables/useCmsTheme';
 import { isSafeImageSrc, validateImageFile } from '../../../lib/validation';
+import UiSocialLogoIcon from '../../ui/SocialLogoIcon.vue';
+
 import type { MasterLogo } from '../../../types/cms';
 
 const {
@@ -13,7 +15,7 @@ const {
 }>();
 
 const emit = defineEmits<{
-  (e: 'save', payload: { id?: string; name: string; image: string }): void;
+  (e: 'save', payload: { id?: string; name: string; image?: string }): void;
   (e: 'close'): void;
 }>();
 
@@ -118,7 +120,8 @@ const handleSubmit = () => {
     nameError.value = 'Platform name is required.';
   }
 
-  if (!imageData.value || !isSafeImageSrc(imageData.value)) {
+  const hasBuiltinVector = Boolean(logo?.id && logo.source === 'builtin' && !imageData.value);
+  if (!hasBuiltinVector && (!imageData.value || !isSafeImageSrc(imageData.value))) {
     imageError.value = 'Please upload a valid logo image (PNG, JPG, or WebP up to 100 KB).';
   }
 
@@ -133,7 +136,7 @@ const handleSubmit = () => {
   emit('save', {
     id: logo?.id,
     name: trimmedName,
-    image: imageData.value,
+    ...(imageData.value ? { image: imageData.value } : {}),
   });
 };
 </script>
@@ -209,6 +212,13 @@ const handleSubmit = () => {
                     alt="Selected logo preview"
                     class="w-full h-full object-contain"
                   />
+                  <UiSocialLogoIcon
+                    v-else-if="logo?.id && logo.source === 'builtin'"
+                    :icon="logo.id"
+                    :custom-logos="[logo]"
+                    size-class="w-8 h-8 text-[var(--cms-text-primary)]"
+                    :stroke-width="1.8"
+                  />
                   <svg v-else xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.6" stroke="currentColor" class="w-7 h-7 text-[var(--cms-text-subtle)]" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
                   </svg>
@@ -231,7 +241,7 @@ const handleSubmit = () => {
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-[var(--cms-primary-text)]" aria-hidden="true">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
                     </svg>
-                    <span>{{ imageData ? 'Replace image' : 'Upload image' }}</span>
+                    <span>{{ imageData || (logo?.source === 'builtin') ? 'Replace image' : 'Upload image' }}</span>
                   </button>
                   <p class="cms-helper-text">
                     PNG, JPG, or WebP up to 100&nbsp;KB. A square image works best.

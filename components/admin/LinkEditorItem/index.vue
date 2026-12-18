@@ -76,7 +76,6 @@ const logoOptions = computed<CmsSelectOption[]>(() => [
   ...getAllMasterLogos(customLogos).map((logo) => ({
     value: logo.id,
     label: logo.name,
-    group: logo.source === 'builtin' ? 'Built-in' : 'Custom',
   })),
 ]);
 
@@ -769,7 +768,7 @@ const handleSummaryClick = () => {
               class="cms-btn-link !p-0 !min-h-0 !text-[13px] inline font-medium"
               @click="emit('manageLogos')"
             >
-              Master Logo
+              Logo
             </button>.
           </p>
         </div>

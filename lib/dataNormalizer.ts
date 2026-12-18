@@ -120,6 +120,7 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
   delete socials.clean_light_layout;
   delete socials.field_notes;
   delete socials.link_documents;
+  delete socials.logos_initialized;
 
   const metaTitle =
     typeof raw.meta_title === 'string'
@@ -223,6 +224,7 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
     liquidGlass: normalizeGlass(raw.liquidGlass ?? rawSocials?.liquid_glass),
     fieldNotes: normalizeFieldNotes(raw.fieldNotes ?? rawSocials?.field_notes),
     linkDocuments: normalizeLinkDocuments(raw.linkDocuments ?? rawSocials?.link_documents),
+    logosInitialized: Boolean(raw.logosInitialized ?? rawSocials?.logos_initialized),
     accentColor,
     meta_title: metaTitle,
     meta_description: metaDescription,

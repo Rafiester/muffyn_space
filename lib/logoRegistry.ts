@@ -75,6 +75,13 @@ export const BUILTIN_LOGO_SHAPES: Record<string, BuiltinSvgShape> = {
   },
 };
 
+export const NEUTRAL_FALLBACK_SHAPE: BuiltinSvgShape = {
+  paths: [
+    'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71',
+    'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+  ],
+};
+
 export const SOCIAL_CARD_KEYS = ['card1', 'card2', 'card3', 'card4'] as const;
 
 export function isBuiltinLogoId(id: string | undefined | null): boolean {
@@ -84,7 +91,7 @@ export function isBuiltinLogoId(id: string | undefined | null): boolean {
 }
 
 /**
- * Validates and normalizes persisted custom logo entries.
+ * Validates and normalizes persisted logo entries (both built-in and custom).
  */
 export function normalizeCustomLogos(raw: unknown): MasterLogo[] {
   if (!Array.isArray(raw)) return [];
@@ -98,42 +105,81 @@ export function normalizeCustomLogos(raw: unknown): MasterLogo[] {
     const id = typeof obj.id === 'string' ? obj.id.trim() : '';
     const name = typeof obj.name === 'string' ? obj.name.trim() : '';
     const image = typeof obj.image === 'string' ? obj.image.trim() : '';
+    const iconKey = typeof obj.iconKey === 'string' ? obj.iconKey.trim().toLowerCase() : '';
+    const source = obj.source === 'builtin' ? 'builtin' : 'custom';
 
-    if (!id || !name || !image || !isSafeImageSrc(image)) continue;
-    if (isBuiltinLogoId(id) || id === NO_LINK_ICON || seenIds.has(id)) continue;
+    if (!id || !name || id === NO_LINK_ICON || seenIds.has(id)) continue;
 
-    seenIds.add(id);
-    result.push({
-      id,
-      name,
-      source: 'custom',
-      image,
-    });
+    if (image && isSafeImageSrc(image)) {
+      seenIds.add(id);
+      result.push({
+        id,
+        name,
+        source: 'custom',
+        image,
+      });
+      continue;
+    }
+
+    const resolvedIconKey = iconKey && BUILTIN_LOGO_SHAPES[iconKey]
+      ? iconKey
+      : BUILTIN_LOGO_SHAPES[id.toLowerCase()]
+        ? id.toLowerCase()
+        : '';
+
+    if (source === 'builtin' && resolvedIconKey) {
+      seenIds.add(id);
+      result.push({
+        id,
+        name,
+        source: 'builtin',
+        iconKey: resolvedIconKey,
+      });
+    }
   }
 
   return result;
 }
 
-export function getAllMasterLogos(customLogos: readonly MasterLogo[]): MasterLogo[] {
-  return [...BUILTIN_LOGOS, ...customLogos];
+/**
+ * Resolves the editable logo registry, seeding built-in presets only on legacy
+ * profiles where `logos_initialized` has not yet been recorded.
+ */
+export function resolveEditableLogos(raw: unknown, initialized: boolean): MasterLogo[] {
+  const normalized = normalizeCustomLogos(raw);
+  if (initialized) {
+    return normalized;
+  }
+
+  const byId = new Map<string, MasterLogo>();
+  for (const builtin of BUILTIN_LOGOS) {
+    byId.set(builtin.id, { ...builtin });
+  }
+  for (const entry of normalized) {
+    byId.set(entry.id, entry);
+  }
+  return Array.from(byId.values());
+}
+
+export function getAllMasterLogos(logos: readonly MasterLogo[]): MasterLogo[] {
+  return [...logos];
 }
 
 export function resolveMasterLogo(
   iconOrId: string | undefined | null,
-  customLogos: readonly MasterLogo[] = [],
+  logos: readonly MasterLogo[] = [],
 ): MasterLogo | null {
   const key = (iconOrId ?? '').trim();
   if (!key || key === NO_LINK_ICON) return null;
 
   const lowerKey = key.toLowerCase();
-  const builtin = BUILTIN_LOGOS.find((item) => item.id === lowerKey || item.iconKey === lowerKey);
-  if (builtin) return builtin;
-
-  const custom = customLogos.find((item) => item.id === key);
-  if (custom) return custom;
+  const matched = logos.find(
+    (item) => item.id === key || item.id.toLowerCase() === lowerKey,
+  );
+  if (matched) return matched;
 
   if (isSafeImageSrc(key)) {
-    const byImage = customLogos.find((item) => item.image === key);
+    const byImage = logos.find((item) => item.image === key);
     if (byImage) return byImage;
     return {
       id: key,
@@ -310,12 +356,12 @@ export function formatLogoUsageTooltip(usage: LogoUsageStats): string {
   return parts.length > 0 ? parts.join(' · ') : 'Not used by any social link or link card';
 }
 
-export function formatLogoDeleteBlockedMessage(usage: LogoUsageStats): string {
+export function formatLogoDeleteConfirmMessage(logoName: string, usage: LogoUsageStats): string {
   const parts = formatLogoUsageParts(usage);
   if (parts.length === 0) {
-    return 'This logo is currently in use. Replace or remove those references before deleting it.';
+    return `“${logoName}” will be removed from your Logo list. Save changes to persist.`;
   }
-  return `This logo is used by ${parts.join(' and ')}. Replace or remove those references before deleting it.`;
+  return `“${logoName}” is currently used by ${parts.join(' and ')}. Deleting it will switch those items to a neutral fallback icon without removing their links. Save changes to persist.`;
 }
 
 /**

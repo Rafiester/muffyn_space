@@ -55,15 +55,15 @@ const emit = defineEmits<{
   (e: 'processing', value: boolean): void;
   (e: 'tabChange', tab: SettingsSubTab): void;
   (e: 'addLogo', payload: { name: string; image: string }): void;
-  (e: 'updateLogo', payload: { id: string; name: string; image: string }): void;
+  (e: 'updateLogo', payload: { id: string; name: string; image?: string }): void;
   (e: 'deleteLogo', id: string): void;
   (e: 'notify', message: string, type: 'success' | 'error' | 'warning' | 'info'): void;
 }>();
 
 const settingsTabs: { id: SettingsSubTab; label: string }[] = [
   { id: 'general', label: 'General' },
-  { id: 'appearance', label: 'Appearance' },
-  { id: 'master-logo', label: 'Master Logo' },
+  { id: 'appearance', label: 'Themes' },
+  { id: 'master-logo', label: 'Logo' },
 ];
 
 const tabButtonRefs = new Map<SettingsSubTab, HTMLButtonElement>();
