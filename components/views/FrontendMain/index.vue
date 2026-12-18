@@ -99,7 +99,7 @@ const cleanLightLayout = computed(() =>
   normalizeCleanLightLayout(profile.value?.cleanLightLayout),
 );
 
-const classic = computed(() => theme.value === 'electric' || theme.value === 'pitch-dark');
+const classic = computed(() => theme.value === 'electric');
 const wallpaper = useWallpaper(() => theme.value === 'fluent' ? profile.value?.liquidGlass.backgroundImage : null);
 const liquidStyle = computed(() => theme.value === 'fluent' && profile.value
   ? glassStyle(profile.value.liquidGlass, wallpaper.value) : undefined);
@@ -365,7 +365,7 @@ onBeforeUnmount(() => {
       />
 
       <!-- Dynamic Link List -->
-      <section :data-layout="theme === 'clean-light' ? cleanLightLayout : undefined" :class="['profile-links w-full flex flex-col mb-12 mt-4', theme === 'electric' ? 'gap-0 electric-list' : 'gap-4']">
+      <section :data-layout="(theme === 'clean-light' || theme === 'pitch-dark') ? cleanLightLayout : undefined" :class="['profile-links w-full flex flex-col mb-12 mt-4', theme === 'electric' ? 'gap-0 electric-list' : 'gap-4']">
         <LinkCard
           v-for="link in links"
           :key="link.id"

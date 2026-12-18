@@ -18,7 +18,7 @@ const props = defineProps<{
 }>();
 
 const isElectric = computed(() => props.theme === 'electric');
-const classic = computed(() => isElectric.value || props.theme === 'pitch-dark');
+const classic = computed(() => isElectric.value);
 const isPdfLink = computed(() => isInternalPdfPath(props.link.url));
 const safeHref = computed(() => getSafeLinkHref(props.link.url));
 
@@ -50,7 +50,6 @@ const iconContainerStyle = computed<CSSProperties>(() => {
     <span class="link-symbol" v-if="!isNoIcon && (theme !== 'retro' || isCustomImage)">
       <UiSocialLogoIcon :icon="link.icon" :custom-logos="customLogos || []" size-class="w-7 h-7" :stroke-width="2" />
     </span>
-    <span v-if="theme === 'clean-light' && link.featured" class="bento-label" aria-hidden="true">Featured</span>
     <div class="link-copy">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2>

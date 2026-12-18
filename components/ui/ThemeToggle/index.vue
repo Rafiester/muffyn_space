@@ -81,7 +81,7 @@ export default {
             : currentTheme === 'fluent'
               ? 'bg-[#081433]/90 border border-white/30 shadow-[0_8px_32px_0_rgba(0,0,0,0.3)] rounded-2xl backdrop-blur-xl'
               : currentTheme === 'pitch-dark'
-                ? 'bg-[#0a0a0a] border border-[#222222] shadow-[0_4px_20px_rgba(255,255,255,0.05)] rounded-2xl'
+                ? 'bg-[#232730] border border-[#323846] shadow-xl rounded-2xl'
                 : currentTheme === 'solarized'
                   ? 'bg-[#fffdf4] border border-[#bccbb5] shadow-lg rounded-lg'
                   : currentTheme === 'electric'

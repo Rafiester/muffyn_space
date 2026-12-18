@@ -50,9 +50,9 @@ const LIGHT_SURFACE_RGB: RgbColor = { r: 255, g: 255, b: 255 }; // #FFFFFF
 const DARK_SURFACE_RGB: RgbColor = { r: 29, g: 33, b: 37 }; // #1D2125
 
 const PUBLIC_THEME_SURFACES: Record<ThemeId, { mode: 'light' | 'dark'; surface: RgbColor }> = {
-  'clean-light': { mode: 'light', surface: { r: 243, g: 245, b: 248 } },
+  'clean-light': { mode: 'light', surface: { r: 245, g: 246, b: 250 } },
   retro: { mode: 'light', surface: { r: 245, g: 245, b: 243 } },
-  'pitch-dark': { mode: 'dark', surface: { r: 10, g: 10, b: 10 } },
+  'pitch-dark': { mode: 'dark', surface: { r: 25, g: 28, b: 34 } },
   fluent: { mode: 'dark', surface: { r: 19, g: 44, b: 95 } },
   solarized: { mode: 'light', surface: { r: 229, g: 237, b: 223 } },
   electric: { mode: 'dark', surface: { r: 9, g: 13, b: 22 } },

@@ -925,15 +925,15 @@ onMounted(() => {
           </button>
         </div>
 
-        <!-- Clean Light Layout Style (visible only when Clean Light is selected) -->
+        <!-- Bento Layout Style (visible for Soft Bento and Midnight Bento) -->
         <div
-          v-if="settings.active_theme === 'clean-light'"
+          v-if="settings.active_theme === 'clean-light' || settings.active_theme === 'pitch-dark'"
           class="pt-5 border-t border-[var(--cms-border-subtle)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
         >
           <div>
             <div class="cms-label !mb-0.5">Layout Style</div>
             <p class="cms-supporting-text">
-              Choose how links are arranged for all visitors in Clean Light.
+              Choose how links are arranged for all visitors in Soft Bento and Midnight Bento.
             </p>
           </div>
 

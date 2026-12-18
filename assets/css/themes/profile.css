@@ -34,7 +34,8 @@
   margin: 1rem auto 0;
   gap: .5rem;
 }
-.socials a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.socials a { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; }
+.socials a :is(svg, img) { width: 25px; height: 25px; object-fit: contain; }
 .socials a:hover { background: var(--accent-base); color: var(--accent-on-solid); }
 .destination {
   display: flex;

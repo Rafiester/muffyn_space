@@ -17,7 +17,7 @@ const props = defineProps<{
   customLogos?: readonly MasterLogo[];
 }>();
 
-const classic = computed(() => props.theme === 'electric' || props.theme === 'pitch-dark');
+const classic = computed(() => props.theme === 'electric');
 const resolvedAccent = computed<string>(() =>
   normalizeAccentColor(props.accentColor ?? props.electricAccentColor, DEFAULT_ACCENT_COLOR),
 );
@@ -71,12 +71,12 @@ const getPlatformAriaLabel = (cardData: SocialCard, cardKey: string) => {
               target="_blank"
               rel="noopener noreferrer"
               :aria-label="getPlatformAriaLabel(cardData, cardKey)"
-              :class="classic ? 'p-2.5 transition-all duration-300 w-10 h-10 flex items-center justify-center border rounded-full hover:scale-110 social-btn-themed' : ''"
+              :class="classic ? 'p-2.5 transition-all duration-300 w-12 h-12 flex items-center justify-center border rounded-full hover:scale-110 social-btn-themed' : ''"
             >
               <UiSocialLogoIcon
                 :icon="cardData.logoId || cardData.icon"
                 :custom-logos="customLogos || []"
-                size-class="w-5 h-5"
+                size-class="w-[25px] h-[25px]"
                 :stroke-width="2"
               />
             </a>

@@ -147,6 +147,7 @@ export function getPublicFontFaceCss(fontId: PublicFontId): string {
 
 export const themeFonts: Partial<Record<ThemeId, PublicFontId>> = {
   'clean-light': 'plus-jakarta-sans',
+  'pitch-dark': 'plus-jakarta-sans',
   retro: 'space-grotesk',
   fluent: 'dm-sans',
   solarized: 'poppins',

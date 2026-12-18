@@ -14,7 +14,7 @@ defineProps<{
   <span
     aria-hidden="true"
     class="mini"
-    :class="[theme, theme === 'clean-light' && cleanLightLayout === 'list' ? 'list' : '']"
+    :class="[theme, (theme === 'clean-light' || theme === 'pitch-dark') && cleanLightLayout === 'list' ? 'list' : '']"
     :style="theme === 'solarized' && fieldNotes ? {
       '--field-notes-bg': fieldNotes.backgroundColor,
       '--field-notes-title': fieldNotes.titleColor,
@@ -50,12 +50,35 @@ defineProps<{
 .mini-links { display: grid; gap: 3px; }
 .mini-links i { display: flex; align-items: center; padding-inline: 6px; border-radius: 5px; }
 .mini-links i::before { content: ""; width: 38%; height: 3px; border-radius: 2px; background: currentColor; opacity: .55; }
-.clean-light .mini-links { grid-template-columns: 1fr 1fr; }
-.clean-light .mini-links i:first-child { grid-column: span 2; background: color-mix(in srgb,var(--accent-base) 32%,white); }
-.clean-light.list .mini-links { grid-template-columns: 1fr; }
-.clean-light.list .mini-links i:first-child { grid-column: auto; }
-.clean-light i:nth-child(2) { background: #eae2ff; }
-.clean-light i:nth-child(3) { background: #ffe2dc; }
+.clean-light { background: #f5f6fa; color: #191a1d; }
+.pitch-dark { background: #191c22; color: #f5f5f7; }
+:is(.clean-light, .pitch-dark) .mini-links { grid-template-columns: 1fr 1fr; gap: 3px; }
+:is(.clean-light, .pitch-dark) .mini-links i { gap: 4px; padding-inline: 5px; border-radius: 6px; }
+:is(.clean-light, .pitch-dark) .mini-links i::before {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex: none;
+  opacity: 1;
+}
+:is(.clean-light, .pitch-dark) .mini-links i::after {
+  content: "";
+  width: 44%;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: .55;
+}
+.clean-light .mini-links i::before { background: rgba(255, 255, 255, 0.72); }
+.pitch-dark .mini-links i::before { background: rgba(15, 18, 24, 0.42); }
+.clean-light .mini-links i:first-child { grid-column: span 2; background: color-mix(in srgb,var(--accent-base) 28%,#fff); }
+.clean-light .mini-links i:nth-child(2) { background: #eae2ff; }
+.clean-light .mini-links i:nth-child(3) { background: #ffe2dc; }
+.pitch-dark .mini-links i:first-child { grid-column: span 2; background: color-mix(in srgb,var(--accent-base) 42%,#232730); }
+.pitch-dark .mini-links i:nth-child(2) { background: #706181; }
+.pitch-dark .mini-links i:nth-child(3) { background: #40556c; }
+:is(.clean-light, .pitch-dark).list .mini-links { grid-template-columns: 1fr; }
+:is(.clean-light, .pitch-dark).list .mini-links i:first-child { grid-column: auto; }
 .retro { background: #f5f5f3; color: #111; border-radius: 0; }
 .retro .mini-head { flex-direction: row-reverse; justify-content: space-between; }
 .retro .mini-head b { font-size: 14px; max-height: 2em; font-weight: 700; max-width: 6.5ch; text-align: left; }
@@ -72,13 +95,11 @@ defineProps<{
 .solarized .mini-head i::before { content: ""; display: block; margin: -4px auto; width: 12px; height: 4px; background: #e8d8b8; }
 .solarized .mini-links i { background: #fffdf4; border-radius: 2px; box-shadow: 0 1px 2px #18342622; }
 .solarized .mini-links i:first-child::before { box-shadow: 0 2px var(--accent-base); }
-.pitch-dark, .electric { background: black; color: white; grid-template-rows: 26px 1fr; }
-:is(.pitch-dark,.electric) .mini-head { flex-direction: row-reverse; justify-content: space-between; }
-:is(.pitch-dark,.electric) .mini-head b { font-size: 12px; }
-:is(.pitch-dark,.electric) .mini-head i { width: 10px; height: 10px; background: var(--accent-focus); }
-:is(.pitch-dark,.electric) .mini-links i { background: #0a0a0a; border: 1px solid #262626; }
-.electric { background: #030712; }
-.electric .mini-links i { background: #090d16; border-color: var(--accent-focus); box-shadow: 0 0 7px var(--accent-glow); }
-:is(.pitch-dark,.electric) .mini-links i:first-child { border-left: 3px solid var(--accent-focus); }
-:is(.pitch-dark,.electric) .mini-links i:last-child { display: none; }
+.electric { background: #030712; color: white; grid-template-rows: 26px 1fr; }
+.electric .mini-head { flex-direction: row-reverse; justify-content: space-between; }
+.electric .mini-head b { font-size: 12px; }
+.electric .mini-head i { width: 10px; height: 10px; background: var(--accent-focus); }
+.electric .mini-links i { background: #090d16; border: 1px solid var(--accent-focus); box-shadow: 0 0 7px var(--accent-glow); }
+.electric .mini-links i:first-child { border-left: 3px solid var(--accent-focus); }
+.electric .mini-links i:last-child { display: none; }
 </style>

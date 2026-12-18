@@ -1,8 +1,8 @@
 # Current State Handoff (`CURRENT_STATE.md`)
 
-**Phase**: Phase 2.4 — PDF Upload & Inline Document Viewer (`/file/[filename]`) (**Implemented & Verified Locally**)
+**Phase**: Phase 2.6 — Soft Bento & Midnight Bento Redesign (**Implemented & Verified Locally**)
 
-Clean Light (owner-configured `Bento Grid` / `Classic List`), Studio Poster, Liquid Glass, Field Notes (customizable background/title/description colors), Pitch Dark, Electric Border, SVG favicon sanitization, Phase 2.3 `AdminImageCropper` & externalized SSR CSS, and Phase 2.4 per-link PDF upload (`cv-rafi-DDMMYYYY.pdf` in `Asia/Jakarta`, Supabase Storage `documents/` / IndexedDB local mode) with `/file/[filename]` native viewer + HTTP 404 fallback are implemented locally. See [Theme system](THEME_SYSTEM.md) and [docs/migrations/phase-2.4-pdf-storage.sql](migrations/phase-2.4-pdf-storage.sql).
+Soft Bento (`clean-light`), Midnight Bento (`pitch-dark`), Studio Poster (`retro`), Liquid Glass (`fluent`), Field Notes (`solarized`, customizable colors), and Electric Border (`electric`) are implemented locally alongside SVG favicon sanitization, Phase 2.3 `AdminImageCropper` & externalized SSR CSS, Phase 2.4 per-link PDF upload (`cv-rafi-DDMMYYYY.pdf`) with `/file/[filename]` native viewer, and Phase 2.5 editable Logo registry + save animation. See [Theme system](THEME_SYSTEM.md).
 
 **Validation Status (Phase 2.3)**:
 - **Independently verified in this session**: `npm run lint` (0 errors/warnings), `npm run typecheck` (0 errors), `npm run build` (`3.69 MB` / `860 kB` gzip), `npm run generate`, `git diff --check`, and local Node SSR fixture against `.output/server/index.mjs` (SSR HTML reduced from `66,491 B` to `9,152 B` by externalizing `58.3 kB` inline CSS via `features.inlineStyles: false`, 21 unique meta tags with 0 duplicates, conditional `twitter:site`, accurate custom `og:image` width/height/type, `data:` URI exclusion, and stripped redundant `socials` keys).
