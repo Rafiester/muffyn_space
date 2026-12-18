@@ -70,6 +70,9 @@ export default defineNuxtConfig({
       },
     },
   },
+  features: {
+    inlineStyles: false,
+  },
   experimental: {
     appManifest: false,
   },

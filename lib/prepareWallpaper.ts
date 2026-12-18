@@ -39,10 +39,18 @@ function measure(image: ImageBitmap) {
   return cells.map(sum => Math.round(sum * 255 / 64));
 }
 
-export async function prepareWallpaper(file: File) {
-  if (!await checkSignature(file)) throw new Error('Choose a valid JPG, PNG, or WebP with a matching file extension.');
+export async function validateWallpaperFile(file: File): Promise<void> {
+  if (!await checkSignature(file)) {
+    throw new Error('Choose a valid JPG, PNG, or WebP with a matching file extension.');
+  }
   const check = await validateImageFile(file, { maxBytes, maxDimension: 8192 });
-  if (!check.valid) throw new Error(check.reason);
+  if (!check.valid) {
+    throw new Error(check.reason || 'Invalid wallpaper image.');
+  }
+}
+
+export async function prepareWallpaper(file: File) {
+  await validateWallpaperFile(file);
   const image = await createImageBitmap(file);
   try {
     const samples = measure(image);

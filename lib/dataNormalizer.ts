@@ -3,6 +3,7 @@ import profileData from '../data/mockData.json';
 import { DEFAULT_ACCENT_COLOR, normalizeAccentColor } from './accentColor';
 import { getSocialCardEntries, SOCIAL_CARD_KEYS } from './logoRegistry';
 import { normalizePublicFont } from './publicFonts';
+import { validateTwitterUsername } from './seo';
 import {
   ALLOWED_THEMES,
   type CleanLightLayout,
@@ -98,6 +99,9 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
       socialDescription: '',
       socialImageUrl: '',
       socialImageAlt: '',
+      socialImageWidth: undefined,
+      socialImageHeight: undefined,
+      twitterUsername: '',
       faviconUrl: '',
       socials: migrateSocials(typedMockData.profile.socials),
     };
@@ -153,6 +157,27 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
         ? rawSocials.social_image_alt
         : '';
 
+  const rawSocialWidth = raw.socialImageWidth ?? rawSocials?.social_image_width;
+  const socialImageWidth =
+    typeof rawSocialWidth === 'number' && Number.isFinite(rawSocialWidth) && rawSocialWidth > 0
+      ? Math.round(rawSocialWidth)
+      : undefined;
+
+  const rawSocialHeight = raw.socialImageHeight ?? rawSocials?.social_image_height;
+  const socialImageHeight =
+    typeof rawSocialHeight === 'number' && Number.isFinite(rawSocialHeight) && rawSocialHeight > 0
+      ? Math.round(rawSocialHeight)
+      : undefined;
+
+  const rawTwitter =
+    typeof raw.twitterUsername === 'string'
+      ? raw.twitterUsername
+      : typeof rawSocials?.twitter_username === 'string'
+        ? rawSocials.twitter_username
+        : '';
+  const twitterCheck = validateTwitterUsername(rawTwitter);
+  const twitterUsername = twitterCheck.valid ? twitterCheck.normalized : rawTwitter.trim();
+
   const faviconUrl =
     typeof raw.faviconUrl === 'string'
       ? raw.faviconUrl
@@ -197,6 +222,9 @@ export function normalizeProfile(raw: Record<string, unknown> | null | undefined
     socialDescription,
     socialImageUrl,
     socialImageAlt,
+    socialImageWidth,
+    socialImageHeight,
+    twitterUsername,
     faviconUrl,
     socials,
   };

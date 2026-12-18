@@ -46,8 +46,15 @@ const handleFileInput = async (e: Event) => {
   }
 };
 
-const handleCropSuccess = (base64: string) => {
-  emit('change', 'avatar', base64);
+const handleCropSuccess = (result: { dataUrl?: string }) => {
+  if (result.dataUrl) {
+    emit('change', 'avatar', result.dataUrl);
+  }
+  showCropper.value = false;
+  selectedFile.value = null;
+};
+
+const handleCropClose = () => {
   showCropper.value = false;
   selectedFile.value = null;
 };
@@ -288,11 +295,18 @@ onBeforeUnmount(() => {
     />
 
     <!-- Cropper Modal (Lazy-loaded on demand) -->
-    <LazyAdminAvatarUploader
+    <LazyAdminImageCropper
       v-if="showCropper && selectedFile"
       :file="selectedFile"
-      @crop="handleCropSuccess"
-      @close="showCropper = false"
+      title="Crop profile image"
+      description="Drag to reposition and zoom. Outputs a square 1:1 avatar (up to 1024×1024)."
+      :presets="['1:1']"
+      initial-preset="1:1"
+      :circular-guide="true"
+      :max-out-width="1024"
+      :max-out-height="1024"
+      @apply="handleCropSuccess"
+      @close="handleCropClose"
     />
   </div>
 </template>

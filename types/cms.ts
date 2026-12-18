@@ -62,11 +62,14 @@ export interface SocialsMap {
   social_description?: string | null;
   social_image_url?: string | null;
   social_image_alt?: string | null;
+  social_image_width?: number | null;
+  social_image_height?: number | null;
+  twitter_username?: string | null;
   favicon_url?: string | null;
   font_family?: string | null;
   clean_light_layout?: string | null;
   custom_logos?: MasterLogo[] | null;
-  [key: string]: SocialCard | MasterLogo[] | string | null | undefined;
+  [key: string]: SocialCard | MasterLogo[] | string | number | null | undefined;
 }
 
 export interface ProfileData {
@@ -87,6 +90,9 @@ export interface ProfileData {
   socialDescription?: string;
   socialImageUrl?: string;
   socialImageAlt?: string;
+  socialImageWidth?: number;
+  socialImageHeight?: number;
+  twitterUsername?: string;
   faviconUrl?: string;
   socials: SocialsMap;
 }
@@ -104,6 +110,9 @@ export interface CmsSettings {
   socialDescription?: string;
   socialImageUrl?: string;
   socialImageAlt?: string;
+  socialImageWidth?: number;
+  socialImageHeight?: number;
+  twitterUsername?: string;
   faviconUrl?: string;
 }
 

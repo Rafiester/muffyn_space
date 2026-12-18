@@ -52,7 +52,7 @@ export function resolveSeoDescription(profile: ProfileData | null | undefined): 
   const customDesc = (profile?.meta_description || profile?.socials?.meta_description || '').toString().trim();
   if (customDesc) return customDesc;
   const bio = (profile?.bio || '').trim();
-  return bio || 'Personal link-in-bio profile and curated links.';
+  return bio || 'Personal link-in-bio hub featuring curated links, portfolio highlights, featured projects, and verified social profiles.';
 }
 
 export function resolveSocialTitle(profile: ProfileData | null | undefined): string {
@@ -133,6 +133,35 @@ function isSmallExplicitAvatarUrl(url: string): boolean {
   }
 }
 
+export function normalizeTwitterUsername(raw?: string | null): string {
+  return (raw || '').trim().replace(/^@+/, '');
+}
+
+export function validateTwitterUsername(raw?: string | null): {
+  valid: boolean;
+  normalized: string;
+  reason?: string;
+} {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) {
+    return { valid: true, normalized: '' };
+  }
+  const handle = normalizeTwitterUsername(trimmed);
+  if (!/^[A-Za-z0-9_]{1,15}$/.test(handle)) {
+    return {
+      valid: false,
+      normalized: handle,
+      reason: 'Twitter / X username must be 1–15 characters (letters, numbers, or underscores).',
+    };
+  }
+  return { valid: true, normalized: `@${handle}` };
+}
+
+export function formatTwitterSiteTag(raw?: string | null): string | undefined {
+  const check = validateTwitterUsername(raw);
+  return check.valid && check.normalized ? check.normalized : undefined;
+}
+
 export function resolveShareImage(
   profile: ProfileData | null | undefined,
   siteOrigin: string,
@@ -144,12 +173,20 @@ export function resolveShareImage(
   const dedicatedUrl = toPublicAbsoluteHttpUrl(profile?.socialImageUrl, origin);
   if (dedicatedUrl) {
     const isFallback = dedicatedUrl === `${origin}${DEFAULT_OG_IMAGE_PATH}`;
+    const customW =
+      typeof profile?.socialImageWidth === 'number' && Number.isFinite(profile.socialImageWidth) && profile.socialImageWidth > 0
+        ? Math.round(profile.socialImageWidth)
+        : undefined;
+    const customH =
+      typeof profile?.socialImageHeight === 'number' && Number.isFinite(profile.socialImageHeight) && profile.socialImageHeight > 0
+        ? Math.round(profile.socialImageHeight)
+        : undefined;
     return {
       url: dedicatedUrl,
       secureUrl: dedicatedUrl.startsWith('https://') ? dedicatedUrl : undefined,
       type: inferImageMimeType(dedicatedUrl),
-      width: isFallback ? 1200 : undefined,
-      height: isFallback ? 630 : undefined,
+      width: isFallback ? 1200 : customW,
+      height: isFallback ? 630 : customH,
       alt,
       isBundledFallback: isFallback,
     };

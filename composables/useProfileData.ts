@@ -22,6 +22,7 @@ import {
   resolveMasterLogo,
 } from '../lib/logoRegistry';
 import { normalizePublicFont } from '../lib/publicFonts';
+import { formatTwitterSiteTag, validateTwitterUsername } from '../lib/seo';
 import { getSupabaseClient } from '../lib/supabase';
 import { normalizeGlass } from '../lib/liquidGlass';
 import { wallpaperStore } from '../lib/wallpaperStore';
@@ -90,6 +91,9 @@ function buildDbSocialsPayload(
     social_description: profile.socialDescription || null,
     social_image_url: profile.socialImageUrl || null,
     social_image_alt: profile.socialImageAlt || null,
+    social_image_width: profile.socialImageWidth || null,
+    social_image_height: profile.socialImageHeight || null,
+    twitter_username: formatTwitterSiteTag(profile.twitterUsername) || null,
     favicon_url: profile.faviconUrl || null,
     font_family: normalizePublicFont(profile.fontFamily),
     clean_light_layout: normalizeCleanLightLayout(profile.cleanLightLayout),
@@ -282,6 +286,11 @@ export function useProfileData() {
     const rawAccent = (profile.accentColor ?? profile.electricAccentColor ?? '').trim();
     if (rawAccent && !parseHexColor(rawAccent)) {
       return 'Accent color must be a valid 3- or 6-digit HEX value (for example #63B7B7).';
+    }
+
+    const twitterCheck = validateTwitterUsername(profile.twitterUsername);
+    if (!twitterCheck.valid) {
+      return twitterCheck.reason || 'Invalid Twitter / X username.';
     }
 
     for (let i = 0; i < links.length; i++) {

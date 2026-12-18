@@ -2,7 +2,7 @@
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useWallpaper } from '../../../composables/useWallpaper';
 import { glassRanges, glassStyle, normalizeGlass, positions, textModes, type LiquidGlassSettings } from '../../../lib/liquidGlass';
-import { prepareWallpaper } from '../../../lib/prepareWallpaper';
+import { prepareWallpaper, validateWallpaperFile } from '../../../lib/prepareWallpaper';
 import { ensurePublicFontLoaded, getPublicFontFamilyCss } from '../../../lib/publicFonts';
 import { extractSocialCards } from '../../../lib/dataNormalizer';
 import { NO_LINK_ICON } from '../../../lib/logoRegistry';
@@ -25,6 +25,8 @@ const draftUrl = ref('');
 const error = ref('');
 const busy = ref(false);
 const picker = ref<HTMLInputElement>();
+const pendingWallpaperFile = ref<File | null>(null);
+const showWallpaperCropper = ref(false);
 const saved = useWallpaper(() => props.draft ? null : settings.value.backgroundImage);
 const src = computed(() => draftUrl.value || saved.value);
 const font = computed(() => props.profile.fontFamily && props.profile.fontFamily !== 'default' ? props.profile.fontFamily : 'dm-sans');
@@ -55,11 +57,7 @@ function update(patch: Record<string, unknown>, blob?: Blob) {
   emit('change', normalizeGlass({ ...settings.value, ...patch }), blob);
 }
 
-async function selectFile(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = '';
-  if (!file) return;
+async function processWallpaperFile(file: File) {
   busy.value = true;
   emit('processing', true);
   error.value = '';
@@ -72,6 +70,49 @@ async function selectFile(event: Event) {
     busy.value = false;
     if (!disposed) emit('processing', false);
   }
+}
+
+async function selectFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  error.value = '';
+  try {
+    await validateWallpaperFile(file);
+    if (!disposed) {
+      pendingWallpaperFile.value = file;
+      showWallpaperCropper.value = true;
+    }
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : 'Could not read this image.';
+  }
+}
+
+async function handleWallpaperCropApply(result: { blob?: Blob }) {
+  const sourceFile = pendingWallpaperFile.value;
+  showWallpaperCropper.value = false;
+  pendingWallpaperFile.value = null;
+  if (!result.blob) return;
+  const croppedFile = new File(
+    [result.blob],
+    sourceFile ? `${sourceFile.name.replace(/\.[^.]+$/, '') || 'wallpaper'}.webp` : 'wallpaper.webp',
+    { type: result.blob.type || 'image/webp' },
+  );
+  await processWallpaperFile(croppedFile);
+}
+
+async function handleKeepOriginalWallpaper() {
+  const sourceFile = pendingWallpaperFile.value;
+  showWallpaperCropper.value = false;
+  pendingWallpaperFile.value = null;
+  if (!sourceFile) return;
+  await processWallpaperFile(sourceFile);
+}
+
+function handleWallpaperCropClose() {
+  showWallpaperCropper.value = false;
+  pendingWallpaperFile.value = null;
 }
 </script>
 
@@ -135,6 +176,23 @@ async function selectFile(event: Event) {
         </div>
       </div>
     </div>
+
+    <LazyAdminImageCropper
+      v-if="showWallpaperCropper && pendingWallpaperFile"
+      :file="pendingWallpaperFile"
+      title="Crop background wallpaper"
+      description="Choose Freeform, 16:9, or 9:16 framing (up to 1920px), or keep the original image."
+      :presets="['free', '16:9', '9:16']"
+      initial-preset="free"
+      :allow-keep-original="true"
+      :max-out-width="1920"
+      :max-out-height="1920"
+      :prefer-webp="true"
+      output-mode="blob"
+      @apply="handleWallpaperCropApply"
+      @keep-original="handleKeepOriginalWallpaper"
+      @close="handleWallpaperCropClose"
+    />
   </section>
 </template>
 

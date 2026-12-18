@@ -12,6 +12,7 @@ import {
   readCachedAccentColor,
 } from '../../../lib/accentColor';
 import { extractSocialCards, normalizeProfile } from '../../../lib/dataNormalizer';
+import { validateTwitterUsername } from '../../../lib/seo';
 import {
   formatLogoDeleteBlockedMessage,
   getLogoUsageStats,
@@ -255,7 +256,7 @@ function updateGlass(value: ProfileData['liquidGlass'], blob?: Blob) {
   handleProfileChange('liquidGlass', value);
 }
 
-const handleSettingsChange = (key: keyof CmsSettings, value: string) => {
+const handleSettingsChange = (key: keyof CmsSettings, value: CmsSettings[keyof CmsSettings]) => {
   saveError.value = false;
   profile.value = {
     ...profile.value,
@@ -409,6 +410,18 @@ const saveAllChanges = async () => {
       showToast(`${logo.name}: ${res.reason || 'Invalid destination URL.'}`, 'error');
       return;
     }
+  }
+
+  // Validate optional Twitter / X username; reveal Settings -> General on failure
+  const twitterCheck = validateTwitterUsername(profile.value.twitterUsername);
+  if (!twitterCheck.valid) {
+    saveError.value = true;
+    activeTab.value = 'settings';
+    activeSettingsTab.value = 'general';
+    await nextTick();
+    document.getElementById('social-twitter-username')?.focus();
+    showToast(twitterCheck.reason || 'Enter a valid Twitter / X username.', 'error');
+    return;
   }
 
   // Validate Global Accent Color; reveal Settings -> Appearance on failure
@@ -943,6 +956,9 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
               socialDescription: profile.socialDescription,
               socialImageUrl: profile.socialImageUrl,
               socialImageAlt: profile.socialImageAlt,
+              socialImageWidth: profile.socialImageWidth,
+              socialImageHeight: profile.socialImageHeight,
+              twitterUsername: profile.twitterUsername,
               faviconUrl: profile.faviconUrl
             }"
             @tab-change="(tab) => { activeSettingsTab = tab; }"

@@ -16,9 +16,11 @@ import {
 import {
   DEFAULT_OG_IMAGE_PATH,
   normalizeSiteOrigin,
+  normalizeTwitterUsername,
   resolveSeoDescription,
   resolveSocialDescription,
   resolveSocialTitle,
+  validateTwitterUsername,
 } from '../../../lib/seo';
 import { isSafeImageSrc, validateImageFile } from '../../../lib/validation';
 import type { CmsSettings, LinkItem, MasterLogo, SettingsSubTab, SocialsMap, ProfileData } from '../../../types/cms';
@@ -43,7 +45,7 @@ const {
 }>();
 
 const emit = defineEmits<{
-  (e: 'change', key: keyof CmsSettings, value: string): void;
+  (e: 'change', key: keyof CmsSettings, value: CmsSettings[keyof CmsSettings]): void;
   (e: 'glass', value: ProfileData['liquidGlass'], blob?: Blob): void;
   (e: 'processing', value: boolean): void;
   (e: 'tabChange', tab: SettingsSubTab): void;
@@ -92,6 +94,8 @@ const faviconInputRef = useTemplateRef<HTMLInputElement>('faviconInput');
 const socialImageInputRef = useTemplateRef<HTMLInputElement>('socialImageInput');
 const showRemoveConfirm = shallowRef(false);
 const showRemoveSocialImageConfirm = shallowRef(false);
+const pendingSocialCropFile = shallowRef<File | null>(null);
+const showSocialCropper = shallowRef(false);
 const faviconError = shallowRef('');
 const socialImageError = shallowRef('');
 const socialImageDimensionNote = shallowRef('');
@@ -113,22 +117,51 @@ const draftSeoProfile = computed<ProfileData>(() => ({
   socialDescription: settings.socialDescription,
   socialImageUrl: settings.socialImageUrl,
   socialImageAlt: settings.socialImageAlt,
+  socialImageWidth: settings.socialImageWidth,
+  socialImageHeight: settings.socialImageHeight,
+  twitterUsername: settings.twitterUsername,
 }));
 
 const metaDescriptionLength = computed(() => (settings.meta_description || '').length);
+const metaDescriptionStatus = computed<'neutral' | 'warning' | 'optimal'>(() => {
+  const len = metaDescriptionLength.value;
+  if (len === 0) return 'neutral';
+  if (len >= 120 && len <= 160) return 'optimal';
+  return 'warning';
+});
 const metaDescriptionGuidance = computed(() => {
   const len = metaDescriptionLength.value;
   if (len === 0) {
     return 'Recommended 120–160 characters. Leave empty to use your profile biography.';
   }
-  if (len < 50) {
-    return 'Short description (recommended 120–160 characters for richer search snippets).';
+  if (len < 120) {
+    return `Too short (${len} characters). Aim for 120–160 characters for stronger search snippets.`;
   }
   if (len > 160) {
-    return 'Descriptions over 160 characters may be truncated in search results.';
+    return `Exceeds 160 characters (${len} characters) and may be truncated in search results.`;
   }
-  return 'Good length for search engine snippets (120–160 characters recommended).';
+  return `Optimal length (${len} / 160 characters).`;
 });
+
+const twitterUsernameCheck = computed(() => validateTwitterUsername(settings.twitterUsername));
+const handleTwitterBlur = () => {
+  const raw = (settings.twitterUsername || '').trim();
+  if (!raw) {
+    if (settings.twitterUsername) {
+      emit('change', 'twitterUsername', '');
+    }
+    return;
+  }
+  const check = validateTwitterUsername(raw);
+  if (check.valid && check.normalized && check.normalized !== settings.twitterUsername) {
+    emit('change', 'twitterUsername', check.normalized);
+  } else if (!check.valid) {
+    const bare = normalizeTwitterUsername(raw);
+    if (bare !== settings.twitterUsername) {
+      emit('change', 'twitterUsername', bare);
+    }
+  }
+};
 
 const socialPreviewTitle = computed(() => resolveSocialTitle(draftSeoProfile.value));
 const socialPreviewDescription = computed(() => resolveSocialDescription(draftSeoProfile.value));
@@ -285,38 +318,8 @@ const handleSocialImageInput = async (e: Event) => {
       return;
     }
 
-    // Advisory check for small images without blocking or upscaling
-    if (typeof window !== 'undefined') {
-      const objUrl = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        URL.revokeObjectURL(objUrl);
-        if (img.width < 600 || img.height < 315) {
-          socialImageDimensionNote.value = `Uploaded image is ${img.width}×${img.height} px; 1200 × 630 px is recommended for large preview cards.`;
-        }
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(objUrl);
-      };
-      img.src = objUrl;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string' && isSafeImageSrc(reader.result)) {
-        emit('change', 'socialImageUrl', reader.result);
-      } else {
-        const err = 'Unsupported social image data format.';
-        socialImageError.value = err;
-        emit('notify', err, 'error');
-      }
-    };
-    reader.onerror = () => {
-      const err = 'Could not read selected social image file.';
-      socialImageError.value = err;
-      emit('notify', err, 'error');
-    };
-    reader.readAsDataURL(file);
+    pendingSocialCropFile.value = file;
+    showSocialCropper.value = true;
   } catch {
     const err = 'Could not validate selected social preview image.';
     socialImageError.value = err;
@@ -324,10 +327,37 @@ const handleSocialImageInput = async (e: Event) => {
   }
 };
 
+const handleSocialCropApply = (result: { dataUrl?: string; width: number; height: number }) => {
+  showSocialCropper.value = false;
+  pendingSocialCropFile.value = null;
+  if (!result.dataUrl || !isSafeImageSrc(result.dataUrl)) {
+    const err = 'Unsupported social image data format.';
+    socialImageError.value = err;
+    emit('notify', err, 'error');
+    return;
+  }
+  socialImageError.value = '';
+  if (result.width < 600 || result.height < 315) {
+    socialImageDimensionNote.value = `Cropped image is ${result.width}×${result.height} px; 1200 × 630 px is recommended for large preview cards.`;
+  } else {
+    socialImageDimensionNote.value = '';
+  }
+  emit('change', 'socialImageUrl', result.dataUrl);
+  emit('change', 'socialImageWidth', result.width);
+  emit('change', 'socialImageHeight', result.height);
+};
+
+const handleSocialCropClose = () => {
+  showSocialCropper.value = false;
+  pendingSocialCropFile.value = null;
+};
+
 const confirmRemoveSocialImage = () => {
   socialImageError.value = '';
   socialImageDimensionNote.value = '';
   emit('change', 'socialImageUrl', '');
+  emit('change', 'socialImageWidth', undefined);
+  emit('change', 'socialImageHeight', undefined);
   showRemoveSocialImageConfirm.value = false;
 };
 
@@ -429,7 +459,16 @@ onMounted(() => {
               placeholder="Short summary of your links, portfolio, and projects…"
               @input="(e) => emit('change', 'meta_description', (e.target as HTMLTextAreaElement).value)"
             />
-            <p class="cms-helper-text mt-1.5">
+            <p
+              :class="[
+                'mt-1.5 text-[12px] leading-[18px]',
+                metaDescriptionStatus === 'warning'
+                  ? 'text-[var(--cms-yellow-fg)]'
+                  : metaDescriptionStatus === 'optimal'
+                    ? 'text-[var(--cms-mint-fg)]'
+                    : 'cms-helper-text',
+              ]"
+            >
               {{ metaDescriptionGuidance }}
             </p>
           </div>
@@ -501,6 +540,30 @@ onMounted(() => {
             />
             <p class="cms-helper-text mt-1.5">
               Leave empty to use your SEO meta description ({{ socialPreviewDescFallback.length }} characters).
+            </p>
+          </div>
+
+          <div>
+            <label class="cms-label" for="social-twitter-username">Twitter / X username</label>
+            <input
+              id="social-twitter-username"
+              name="twitter_username"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="16"
+              :value="settings.twitterUsername || ''"
+              :class="['cms-input', !twitterUsernameCheck.valid ? 'cms-input-error' : '']"
+              placeholder="@username"
+              :aria-invalid="!twitterUsernameCheck.valid"
+              @input="(e) => emit('change', 'twitterUsername', (e.target as HTMLInputElement).value)"
+              @blur="handleTwitterBlur"
+            />
+            <p v-if="!twitterUsernameCheck.valid" role="alert" class="text-[13px] leading-[20px] font-normal text-[var(--cms-rose-fg)] mt-1.5">
+              {{ twitterUsernameCheck.reason }}
+            </p>
+            <p v-else class="cms-helper-text mt-1.5">
+              Optional. Enter with or without <code class="font-mono text-[11px]">@</code> to emit <code class="font-mono text-[11px]">twitter:site</code> attribution.
             </p>
           </div>
 
@@ -954,6 +1017,20 @@ onMounted(() => {
       tone="danger"
       @confirm="confirmRemoveSocialImage"
       @close="showRemoveSocialImageConfirm = false"
+    />
+
+    <LazyAdminImageCropper
+      v-if="showSocialCropper && pendingSocialCropFile"
+      :file="pendingSocialCropFile"
+      title="Crop social sharing image"
+      description="Frame your 1200:630 Open Graph preview image (up to 1200×630 px)."
+      :presets="['1200:630']"
+      initial-preset="1200:630"
+      :max-out-width="1200"
+      :max-out-height="630"
+      :preserve-png="true"
+      @apply="handleSocialCropApply"
+      @close="handleSocialCropClose"
     />
   </div>
 </template>

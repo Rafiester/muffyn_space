@@ -212,6 +212,13 @@ Prepared locally (not yet executed remotely), idempotent and non-destructive:
   - `GET /fonts/poppins/poppins-latin-400.woff2` returns `Cache-Control: public, max-age=31536000, immutable`.
   - `POST /api/revalidate` rejects unauthenticated requests with HTTP `401`.
 
+### Phase 2.3 SSR HTML & Payload Refinements
+
+Measured locally against `.output/server/index.mjs` before and after Phase 2.3 optimizations:
+
+- **Externalized SSR Stylesheets (`nuxt.config.ts` `features.inlineStyles: false`)**: Stopped Nuxt from inlining ~58.3 KB of global CSS (`globals.css`, Tailwind, and all 6 themes) across 8 `<style>` tags in every SSR `<head>`, serving immutable CDN-cached `/_nuxt/*.css` stylesheets instead. Total measured SSR HTML dropped from **`66,491 B`** (`66.5 kB`) to **`9,152 B`** (`9.15 kB`, **`-86.2%`**), and `.output` total build size is **`3.69 MB`** (`860 kB` gzip).
+- **Public Payload Deduplication (`server/utils/publicProfile.ts`)**: Stripped duplicated promoted metadata keys (`meta_title`, `meta_description`, `social_*`, `twitter_username`, `favicon_url`, `font_family`, `liquid_glass`, `clean_light_layout`, `custom_logos`) from `profile.socials`, trimmed unused `liquidGlass.samples` when `active_theme !== 'fluent'` and no custom wallpaper is configured, and added `AbortSignal.timeout(8000)` on upstream Supabase REST fetches.
+
 ### Pending Manual Production Steps & Telemetry (Not Yet Verified)
 1. Apply [docs/migrations/phase-0.2-single-owner.sql](migrations/phase-0.2-single-owner.sql) and then [docs/migrations/phase-1.8-performance-and-storage.sql](migrations/phase-1.8-performance-and-storage.sql) in the Supabase SQL Editor.
 2. *(Recommended)* Create public bucket `muffyn-media` in Supabase Storage (set max file size to `5 MB` if enabling custom Liquid Glass wallpapers under `wallpapers/`), apply the Storage RLS policy template in `phase-1.8-performance-and-storage.sql`, and set `NUXT_PUBLIC_SUPABASE_STORAGE_BUCKET=muffyn-media` in Vercel. *(Note: Live production Supabase Storage wallpaper upload has not yet been tested without remote credentials.)*
