@@ -102,7 +102,7 @@ const confirmDeleteLogo = () => {
 
     <!-- Compact Table List -->
     <div class="cms-surface-card overflow-hidden">
-      <div class="overflow-x-auto cms-scrollbar">
+      <div role="region" tabindex="0" aria-label="Saved logos" class="cms-logo-list overflow-x-auto cms-scrollbar">
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="bg-[var(--cms-canvas)] border-b border-[var(--cms-border-subtle)] text-[13px] leading-[18px] font-medium text-[var(--cms-text-secondary)]">

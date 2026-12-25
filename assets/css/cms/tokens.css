@@ -7,42 +7,42 @@
   --cms-font-sans: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, "Helvetica Neue", Arial, sans-serif;
 
   /* Neutral Palette (Light) */
-  --cms-canvas: #F7F8FA;
-  --cms-sidebar: #FFFFFF;
+  --cms-canvas: #F8F8F9;
+  --cms-sidebar: #A6535B;
   --cms-header: #FFFFFF;
   --cms-surface: #FFFFFF;
   --cms-surface-elevated: #FFFFFF;
-  --cms-surface-subtle: #F1F2F4;
-  --cms-surface-hovered: #F1F2F4;
-  --cms-surface-pressed: #DCDFE4;
-  --cms-border-subtle: #DCDFE4;
-  --cms-border-default: #B3B9C4;
-  --cms-text-primary: #172B4D;
-  --cms-text-secondary: #44546F;
-  --cms-text-subtle: #55637A;
+  --cms-surface-subtle: #F4F4F5;
+  --cms-surface-hovered: #F4F4F5;
+  --cms-surface-pressed: #E4E4E7;
+  --cms-border-subtle: #E4E4E7;
+  --cms-border-default: #BDBDC5;
+  --cms-text-primary: #18181B;
+  --cms-text-secondary: #52525B;
+  --cms-text-subtle: #696971;
 
-  /* Primary Interaction (Light — driven dynamically by Global Accent Color, default #63B7B7) */
-  --cms-primary: var(--accent-base, #63B7B7);
-  --cms-primary-hover: var(--accent-hover, #58A3A3);
-  --cms-primary-hovered: var(--accent-hover, #58A3A3);
-  --cms-primary-pressed: var(--accent-pressed, #4D8F8F);
-  --cms-primary-fg: var(--accent-on-solid, #172B4D);
-  --cms-primary-border: var(--accent-solid-border, #387A7A);
-  --cms-primary-text: var(--accent-text, #286565);
-  --cms-primary-subtle: var(--accent-subtle, #EBF5F5);
-  --cms-primary-subtle-hovered: var(--accent-subtle-hover, #DCEFEF);
-  --cms-focus: var(--accent-focus, #387A7A);
-  --cms-focus-ring-soft: var(--accent-glow, rgba(99, 183, 183, 0.24));
+  /* Primary Interaction (Light — fixed Dusty Red) */
+  --cms-primary: #B8515D;
+  --cms-primary-hover: #A54651;
+  --cms-primary-hovered: var(--cms-primary-hover);
+  --cms-primary-pressed: #903C47;
+  --cms-primary-fg: #FFFFFF;
+  --cms-primary-border: #A54651;
+  --cms-primary-text: var(--cms-text-primary);
+  --cms-primary-subtle: #FCECEE;
+  --cms-primary-subtle-hovered: #F8DDE1;
+  --cms-focus: #A54651;
+  --cms-focus-ring-soft: rgb(212 105 119 / 26%);
 
   /* Visit Space Pastel Action (Light) */
-  --cms-visit-bg: var(--accent-subtle, #EBF5F5);
-  --cms-visit-fg: var(--accent-text, #286565);
-  --cms-visit-hover: var(--accent-subtle-hover, #DCEFEF);
+  --cms-visit-bg: var(--cms-surface);
+  --cms-visit-fg: var(--cms-text-primary);
+  --cms-visit-hover: var(--cms-surface-hovered);
 
-  /* Accent-Driven Interactive Pastel Surface (Light) */
-  --cms-blue-bg: var(--accent-subtle, #EBF5F5);
-  --cms-blue-fg: var(--accent-text, #286565);
-  --cms-blue-border: var(--accent-border, #C5E4E4);
+  /* CMS interactive Pastel Surface (Light) */
+  --cms-blue-bg: var(--cms-primary-subtle);
+  --cms-blue-fg: var(--cms-text-primary);
+  --cms-blue-border: var(--cms-border-default);
 
   --cms-lavender-bg: #F3F0FF;
   --cms-lavender-fg: #5E4DB2;
@@ -52,7 +52,7 @@
   --cms-mint-bg: #DCFFF1;
   --cms-mint-fg: #216E4E;
   --cms-mint-border: #BAF3DB;
-  --cms-switch-active: var(--accent-focus, #387A7A);
+  --cms-switch-active: var(--cms-focus);
 
   --cms-peach-bg: #FFF0E5;
   --cms-peach-fg: #A54800;
@@ -76,67 +76,67 @@
   --cms-cyan-border: #C6EDFB;
 
   /* Overlays, Tooltips & Skeletons (Light) */
-  --cms-tooltip-bg: #172B4D;
-  --cms-tooltip-fg: #FFFFFF;
+  --cms-tooltip-bg: var(--cms-text-primary);
+  --cms-tooltip-fg: var(--cms-canvas);
   --cms-backdrop: rgba(9, 30, 66, 0.45);
-  --cms-skeleton-from: #F1F2F4;
-  --cms-skeleton-mid: #E7E9EE;
+  --cms-skeleton-from: var(--cms-surface-subtle);
+  --cms-skeleton-mid: var(--cms-border-subtle);
   --cms-code-bg: rgba(255, 255, 255, 0.85);
 
   /* Geometry & Elevation */
-  --cms-radius-badge: 6px;
-  --cms-radius-control: 6px;
-  --cms-radius-nav: 6px;
-  --cms-radius-dropdown: 8px;
+  --cms-radius-badge: 999px;
+  --cms-radius-control: 9px;
+  --cms-radius-nav: 10px;
+  --cms-radius-dropdown: 12px;
   --cms-radius-card: 12px;
-  --cms-radius-modal: 12px;
-  --cms-shadow-card: 0 1px 2px rgba(9, 30, 66, 0.06);
+  --cms-radius-modal: 18px;
+  --cms-shadow-card: 0 3px 12px -5px rgb(22 50 78 / 13%), 0 1px 2px rgb(22 50 78 / 3%);
   --cms-shadow-dropdown: 0 4px 12px rgba(9, 30, 66, 0.12), 0 0 1px rgba(9, 30, 66, 0.16);
   --cms-shadow-overlay: 0 8px 24px -4px rgba(9, 30, 66, 0.14), 0 0 1px rgba(9, 30, 66, 0.18);
   --cms-shadow-modal: 0 16px 32px -8px rgba(9, 30, 66, 0.2), 0 0 1px rgba(9, 30, 66, 0.24);
 }
 
-/* Dark Slate CMS Mode (Atlassian-Inspired, Muted Pastel Accents) */
+/* Dark neutral CMS mode */
 .cms-root[data-cms-theme="dark"] {
   color-scheme: dark;
 
   /* Neutral Palette (Dark) */
-  --cms-canvas: #101214;
-  --cms-sidebar: #161A1D;
-  --cms-header: #161A1D;
-  --cms-surface: #1D2125;
-  --cms-surface-elevated: #22272B;
-  --cms-surface-subtle: #22272B;
-  --cms-surface-hovered: #2C333A;
-  --cms-surface-pressed: #38414A;
-  --cms-border-subtle: #2C333A;
-  --cms-border-default: #454F59;
-  --cms-text-primary: #E6EDF5;
-  --cms-text-secondary: #B6C2CF;
-  --cms-text-subtle: #9FADBC;
+  --cms-canvas: #151517;
+  --cms-sidebar: #48292F;
+  --cms-header: #212124;
+  --cms-surface: #212124;
+  --cms-surface-elevated: #28282C;
+  --cms-surface-subtle: #29292D;
+  --cms-surface-hovered: #303035;
+  --cms-surface-pressed: #3A3A40;
+  --cms-border-subtle: #343438;
+  --cms-border-default: #57575F;
+  --cms-text-primary: #FAFAFA;
+  --cms-text-secondary: #A1A1AA;
+  --cms-text-subtle: #9D9DA7;
 
-  /* Primary Interaction (Dark — driven dynamically by Global Accent Color, default #63B7B7) */
-  --cms-primary: var(--accent-base, #63B7B7);
-  --cms-primary-hover: var(--accent-hover, #76C0C0);
-  --cms-primary-hovered: var(--accent-hover, #76C0C0);
-  --cms-primary-pressed: var(--accent-pressed, #57A1A1);
-  --cms-primary-fg: var(--accent-on-solid, #172B4D);
-  --cms-primary-border: var(--accent-solid-border, #63B7B7);
-  --cms-primary-text: var(--accent-text, #76C6C6);
-  --cms-primary-subtle: var(--accent-subtle, #2B3F42);
-  --cms-primary-subtle-hovered: var(--accent-subtle-hover, #314C50);
-  --cms-focus: var(--accent-focus, #63B7B7);
-  --cms-focus-ring-soft: var(--accent-glow, rgba(99, 183, 183, 0.3));
+  /* Primary Interaction (Dark — fixed Dusty Red) */
+  --cms-primary: #E98B94;
+  --cms-primary-hover: #F2A1A9;
+  --cms-primary-hovered: var(--cms-primary-hover);
+  --cms-primary-pressed: #DE808B;
+  --cms-primary-fg: #18181B;
+  --cms-primary-border: #E98B94;
+  --cms-primary-text: var(--cms-text-primary);
+  --cms-primary-subtle: #40292D;
+  --cms-primary-subtle-hovered: #553339;
+  --cms-focus: #F2A1A9;
+  --cms-focus-ring-soft: rgb(212 105 119 / 26%);
 
   /* Visit Space Pastel Action (Dark) */
-  --cms-visit-bg: var(--accent-subtle, #2B3F42);
-  --cms-visit-fg: var(--accent-text, #76C6C6);
-  --cms-visit-hover: var(--accent-subtle-hover, #314C50);
+  --cms-visit-bg: var(--cms-surface);
+  --cms-visit-fg: var(--cms-text-primary);
+  --cms-visit-hover: var(--cms-surface-hovered);
 
-  /* Accent-Driven Interactive Pastel Surface (Dark) */
-  --cms-blue-bg: var(--accent-subtle, #2B3F42);
-  --cms-blue-fg: var(--accent-text, #76C6C6);
-  --cms-blue-border: var(--accent-border, #3C6366);
+  /* CMS interactive Pastel Surface (Dark) */
+  --cms-blue-bg: var(--cms-primary-subtle);
+  --cms-blue-fg: var(--cms-text-primary);
+  --cms-blue-border: var(--cms-border-default);
 
   --cms-lavender-bg: #2B273F;
   --cms-lavender-fg: #B8ACF6;
@@ -146,7 +146,7 @@
   --cms-mint-bg: #164B35;
   --cms-mint-fg: #7EE2B8;
   --cms-mint-border: #216E4E;
-  --cms-switch-active: var(--accent-focus, #63B7B7);
+  --cms-switch-active: var(--cms-focus);
 
   --cms-peach-bg: #43290F;
   --cms-peach-fg: #FEC195;
@@ -170,16 +170,16 @@
   --cms-cyan-border: #206A83;
 
   /* Overlays, Tooltips & Skeletons (Dark) */
-  --cms-tooltip-bg: #E6EDF5;
-  --cms-tooltip-fg: #101214;
+  --cms-tooltip-bg: var(--cms-text-primary);
+  --cms-tooltip-fg: var(--cms-canvas);
   --cms-backdrop: rgba(0, 0, 0, 0.65);
-  --cms-skeleton-from: #1D2125;
-  --cms-skeleton-mid: #2C333A;
+  --cms-skeleton-from: var(--cms-surface-subtle);
+  --cms-skeleton-mid: var(--cms-border-subtle);
   --cms-code-bg: rgba(16, 18, 20, 0.55);
 
   /* Elevation (Dark) */
   --cms-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --cms-shadow-dropdown: 0 8px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px #2C333A;
-  --cms-shadow-overlay: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px #2C333A;
-  --cms-shadow-modal: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 0 1px #2C333A;
+  --cms-shadow-dropdown: 0 8px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px #304154;
+  --cms-shadow-overlay: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px #304154;
+  --cms-shadow-modal: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 0 1px #304154;
 }

@@ -1,5 +1,11 @@
 # Current State Handoff (`CURRENT_STATE.md`)
 
+**Dusty Red CMS** — Fixed light and dark palettes in [tokens.css](../assets/css/cms/tokens.css) supersede earlier CMS accent synchronization. The profile accent continues to drive public themes and their previews.
+
+**CMS visual update** — Login, dashboard, profile and socials, link list and editor, General, Themes and Logo now share a Midone-inspired presentation. See [design notes](../DESIGN.md). Public theme rendering, authentication, storage and publishing contracts are unchanged.
+
+**Midone local QA** — Chrome screenshots cover all seven views in both modes at 1440×960 and 390×844. Local checks covered dialogs, menus, avatar cropping, icon selection, Liquid Glass wallpaper and blur, accent, Save/reload and Discard. Lint, typecheck, build, generate and Git whitespace checks passed. Nitro treated `cache-driver.js` as external during generation and completed six routes. Production storage was not tested.
+
 **Phase**: Phase 2.7 — Searchable Icon Library & Popup Selector (**Implemented & Verified Locally**)
 
 140 bundled WebP icons under `public/icons/` (`social/`: 72, `general/`: 30, `variants/`: 38) with automatic manifest generation (`scripts/generate-icon-manifest.mjs`, `26.52 KB` `public/icons/manifest.json`), client-side smart search with aliases/color synonyms/typo tolerance (`lib/iconSearch.ts`), reusable teleported `IconPicker` popup across Social Links, Links Manager, and Logo dialog (`components/admin/ui/IconPicker.vue`), plus CMS overrides and persisted `deleted_logo_ids`. Previously completed: Phase 2.6 Soft Bento & Midnight Bento redesign, SVG favicon sanitization, Phase 2.3 `AdminImageCropper` & externalized SSR CSS, Phase 2.4 per-link PDF upload (`cv-rafi-DDMMYYYY.pdf`) with `/file/[filename]` viewer, and Phase 2.5 editable Logo registry + save animation. See [Theme system](THEME_SYSTEM.md).

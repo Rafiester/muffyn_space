@@ -14,6 +14,7 @@ const emit = defineEmits<{
 }>();
 
 const { cmsTheme } = useCmsTheme();
+const failedAvatar = shallowRef<string>();
 const avatarInputRef = useTemplateRef<HTMLInputElement>('avatarInput');
 const selectedFile = shallowRef<File | null>(null);
 const showCropper = shallowRef(false);
@@ -88,7 +89,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="cms-profile-panels">
     <!-- Avatar Section -->
     <section class="cms-surface-card p-6">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
@@ -98,20 +99,21 @@ onBeforeUnmount(() => {
             Displayed at the top of your public link-in-bio page.
           </p>
         </div>
-        <AdminUiCmsBadge v-if="profile.avatar && isSafeImageSrc(profile.avatar)" tone="mint" dot>
+        <AdminUiCmsBadge v-if="profile.avatar && profile.avatar !== failedAvatar && isSafeImageSrc(profile.avatar)" class="w-fit" tone="mint" dot>
           Image set
         </AdminUiCmsBadge>
-        <AdminUiCmsBadge v-else tone="neutral">
+        <AdminUiCmsBadge v-else class="w-fit" tone="neutral">
           No image
         </AdminUiCmsBadge>
       </div>
 
       <div class="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-        <div class="w-20 h-20 rounded-full overflow-hidden bg-[var(--cms-surface-subtle)] border border-[var(--cms-border-subtle)] flex items-center justify-center shrink-0">
+        <div class="w-24 h-24 rounded-full overflow-hidden bg-[var(--cms-surface-subtle)] border border-[var(--cms-border-subtle)] flex items-center justify-center shrink-0">
           <img
-            v-if="profile.avatar && isSafeImageSrc(profile.avatar)"
+            v-if="profile.avatar && profile.avatar !== failedAvatar && isSafeImageSrc(profile.avatar)"
             :src="profile.avatar"
             alt="Current profile avatar"
+            @error="failedAvatar = profile.avatar"
             width="80"
             height="80"
             class="w-full h-full object-cover"
@@ -143,7 +145,7 @@ onBeforeUnmount(() => {
             </button>
 
             <button
-              v-if="profile.avatar && isSafeImageSrc(profile.avatar)"
+              v-if="profile.avatar && profile.avatar !== failedAvatar && isSafeImageSrc(profile.avatar)"
               type="button"
               class="cms-btn cms-btn-secondary w-full sm:w-auto"
               @click="showPreview = true"

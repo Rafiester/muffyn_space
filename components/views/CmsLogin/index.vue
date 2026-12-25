@@ -3,7 +3,6 @@ import { shallowRef, computed, defineAsyncComponent, onMounted, onBeforeUnmount 
 import '../../../assets/css/cms/index.css';
 import { useCmsAuth } from '../../../composables/useCmsAuth';
 import { useCmsTheme } from '../../../composables/useCmsTheme';
-import { readCachedAccentColor } from '../../../lib/accentColor';
 
 const router = useRouter();
 const { mode, signInLocalDev, signInWithSupabase } = useCmsAuth();
@@ -29,9 +28,9 @@ const error = shallowRef<string | null>(null);
 const loading = shallowRef(false);
 const mounted = shallowRef(false);
 
-acquireCmsAppearance(readCachedAccentColor());
+acquireCmsAppearance();
 
-const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#101214' : '#F7F8FA'));
+const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#151517' : '#F8F8F9'));
 
 useHead({
   title: 'Sign in | Muffyn Space CMS',
@@ -48,7 +47,7 @@ useHead({
 });
 
 onMounted(() => {
-  syncCmsAppearance(readCachedAccentColor());
+  syncCmsAppearance();
   mounted.value = true;
 });
 
@@ -104,7 +103,7 @@ const handleAutofill = () => {
 <template>
   <div
     v-if="mounted"
-    class="cms-root min-h-screen flex flex-col items-center justify-center px-4 py-10 relative"
+    class="cms-root cms-login min-h-screen flex flex-col items-center justify-center px-4 py-10 relative"
     :data-cms-theme="cmsTheme"
   >
     <!-- Independent CMS Theme Toggle -->
@@ -151,10 +150,19 @@ const handleAutofill = () => {
       </AdminUiCmsTooltip>
     </div>
 
-    <main class="w-full max-w-[420px]">
+    <main class="cms-auth">
+      <div class="cms-auth-brand" aria-hidden="true">
+        <svg viewBox="0 0 240 200" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="24">
+          <path d="M35 153V78a43 43 0 0 1 86 0v45" />
+          <path d="M121 123V78a42 42 0 0 1 84 0v75" opacity=".52" />
+          <circle cx="121" cy="165" r="12" fill="currentColor" stroke="none" />
+        </svg>
+        <div>Muffyn Space</div>
+      </div>
+      <div class="cms-auth-form">
       <div class="cms-surface-card p-7 sm:p-8">
         <!-- Brand Header -->
-        <div class="flex flex-col items-center text-center mb-7">
+        <div class="cms-auth-title flex flex-col items-center text-center mb-7">
           <div class="w-11 h-11 rounded-[var(--cms-radius-nav)] bg-[var(--cms-blue-bg)] border border-[var(--cms-blue-border)] text-[var(--cms-blue-fg)] flex items-center justify-center mb-4">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-5 h-5" aria-hidden="true">
               <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -261,6 +269,7 @@ const handleAutofill = () => {
           </svg>
           <span>Visit Space</span>
         </a>
+      </div>
       </div>
     </main>
   </div>

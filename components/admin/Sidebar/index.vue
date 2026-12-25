@@ -80,12 +80,12 @@ onBeforeUnmount(() => {
   <aside
     aria-label="Primary CMS navigation"
     :class="[
-      'fixed top-0 left-0 h-full w-[240px] z-50 lg:static lg:z-auto lg:h-full lg:min-h-0 lg:overflow-hidden bg-[var(--cms-sidebar)] border-r border-[var(--cms-border-subtle)] flex flex-col overscroll-contain transition-transform duration-200 ease-out',
+      'cms-side fixed top-0 left-0 h-full w-[240px] z-50 lg:static lg:z-auto lg:h-full lg:min-h-0 lg:overflow-hidden bg-[var(--cms-sidebar)] border-r border-[var(--cms-border-subtle)] flex flex-col overscroll-contain transition-transform duration-200 ease-out',
       mobileOpen ? 'translate-x-0 shadow-[var(--cms-shadow-overlay)]' : '-translate-x-full lg:translate-x-0'
     ]"
   >
     <!-- Brand Header -->
-    <div class="h-[60px] px-4 border-b border-[var(--cms-border-subtle)] flex items-center justify-between shrink-0">
+    <div class="cms-side-brand h-[60px] px-4 border-b border-[var(--cms-border-subtle)] flex items-center justify-between shrink-0">
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-8 h-8 rounded-[var(--cms-radius-nav)] bg-[var(--cms-blue-bg)] border border-[var(--cms-blue-border)] text-[var(--cms-blue-fg)] flex items-center justify-center shrink-0">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-[18px] h-[18px]" aria-hidden="true">
@@ -120,9 +120,9 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Navigation Groups (Explicit Full-Width Vertical Rows) -->
-    <nav class="flex-1 min-h-0 overflow-y-auto cms-scrollbar px-3 py-5 flex flex-col gap-6">
+    <nav class="flex-1 min-h-0 overflow-y-auto cms-scrollbar pl-4 pr-0 py-7 flex flex-col gap-6">
       <div v-for="group in navGroups" :key="group.label" class="flex flex-col gap-2">
-        <div class="px-3 text-[12px] leading-[16px] font-medium text-[var(--cms-text-subtle)]">
+        <div class="cms-side-label px-3 text-[12px] leading-[16px] font-medium text-[var(--cms-text-subtle)]">
           {{ group.label }}
         </div>
 
@@ -142,7 +142,7 @@ onBeforeUnmount(() => {
               <span
                 v-if="activeTab === item.id"
                 aria-hidden="true"
-                class="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--cms-focus)]"
+                class="cms-side-marker"
               />
 
               <span class="shrink-0 flex items-center justify-center" aria-hidden="true">

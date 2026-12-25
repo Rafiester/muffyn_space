@@ -1,0 +1,600 @@
+diff --git a/DESIGN.md b/DESIGN.md
+--- a/DESIGN.md
++++ b/DESIGN.md
+@@ -1,6 +1,6 @@
+ # Baseline Design System (`DESIGN.md`)
+ 
+-**CMS design direction — Midone UI only.** Use the inset workspace, deep teal navigation, grouped settings and responsive editor layout in [midone.css](assets/css/cms/midone.css). The [tokens](assets/css/cms/tokens.css) are authoritative for light and dark colors, elevation and radii. Keep Poppins, configurable accent and the persistent save row. Earlier CMS design notes below are historical.
++**CMS design direction — Midone UI only.** Use the inset workspace, dusty red navigation, grouped settings and responsive editor layout in [midone.css](assets/css/cms/midone.css). The [tokens](assets/css/cms/tokens.css) are authoritative for light and dark colors, elevation and radii. Keep Poppins, a fixed CMS palette, configurable public accent and the persistent save row. Earlier CMS design notes below are historical.
+ 
+ > **Status**: **Baseline Under Review** — Documents the existing visual system captured during Phase 0. This is **not** an approved final visual identity. Do not apply changes until the owner authorizes a design phase.
+ 
+diff --git a/assets/css/cms/base.css b/assets/css/cms/base.css
+--- a/assets/css/cms/base.css
++++ b/assets/css/cms/base.css
+@@ -1,26 +1,26 @@
+ /* Muffyn Space CMS — Isolated Base Styles & Poppins Typography Scale */
+ html.cms-html {
+-  background-color: #F1F5F9;
++  background-color: #F8F8F9;
+   color-scheme: light;
+ }
+ 
+ html.cms-html[data-cms-theme="dark"] {
+-  background-color: #101923;
++  background-color: #151517;
+   color-scheme: dark;
+ }
+ 
+ body.cms-body {
+-  background-color: #F1F5F9;
++  background-color: #F8F8F9;
+   background-image: none;
+-  color: #172B4D;
++  color: #18181B;
+   font-family: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, "Helvetica Neue", Arial, sans-serif;
+   font-weight: 300;
+   transition: none;
+ }
+ 
+ html[data-cms-theme="dark"] body.cms-body {
+-  background-color: #101923;
+-  color: #E6EDF5;
++  background-color: #151517;
++  color: #FAFAFA;
+ }
+ 
+ .cms-root {
+diff --git a/assets/css/cms/tokens.css b/assets/css/cms/tokens.css
+--- a/assets/css/cms/tokens.css
++++ b/assets/css/cms/tokens.css
+@@ -7,42 +7,42 @@
+   --cms-font-sans: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, "Helvetica Neue", Arial, sans-serif;
+ 
+   /* Neutral Palette (Light) */
+-  --cms-canvas: #F1F5F9;
+-  --cms-sidebar: #103F44;
++  --cms-canvas: #F8F8F9;
++  --cms-sidebar: #A6535B;
+   --cms-header: #FFFFFF;
+   --cms-surface: #FFFFFF;
+   --cms-surface-elevated: #FFFFFF;
+-  --cms-surface-subtle: #F1F2F4;
+-  --cms-surface-hovered: #F1F2F4;
+-  --cms-surface-pressed: #DFE6EE;
+-  --cms-border-subtle: #DFE6EE;
+-  --cms-border-default: #B8C5D3;
+-  --cms-text-primary: #1C3045;
+-  --cms-text-secondary: #465B70;
+-  --cms-text-subtle: #55637A;
++  --cms-surface-subtle: #F4F4F5;
++  --cms-surface-hovered: #F4F4F5;
++  --cms-surface-pressed: #E4E4E7;
++  --cms-border-subtle: #E4E4E7;
++  --cms-border-default: #BDBDC5;
++  --cms-text-primary: #18181B;
++  --cms-text-secondary: #52525B;
++  --cms-text-subtle: #696971;
+ 
+-  /* Primary Interaction (Light — driven dynamically by Global Accent Color, default #63B7B7) */
+-  --cms-primary: var(--accent-base, #63B7B7);
+-  --cms-primary-hover: var(--accent-hover, #58A3A3);
+-  --cms-primary-hovered: var(--accent-hover, #58A3A3);
+-  --cms-primary-pressed: var(--accent-pressed, #4D8F8F);
+-  --cms-primary-fg: var(--accent-on-solid, #1C3045);
+-  --cms-primary-border: var(--accent-solid-border, #387A7A);
+-  --cms-primary-text: var(--accent-text, #286565);
+-  --cms-primary-subtle: var(--accent-subtle, #EBF5F5);
+-  --cms-primary-subtle-hovered: var(--accent-subtle-hover, #DCEFEF);
+-  --cms-focus: var(--accent-focus, #387A7A);
+-  --cms-focus-ring-soft: var(--accent-glow, rgba(99, 183, 183, 0.24));
++  /* Primary Interaction (Light — fixed Dusty Red) */
++  --cms-primary: #B8515D;
++  --cms-primary-hover: #A54651;
++  --cms-primary-hovered: var(--cms-primary-hover);
++  --cms-primary-pressed: #903C47;
++  --cms-primary-fg: #FFFFFF;
++  --cms-primary-border: #A54651;
++  --cms-primary-text: var(--cms-text-primary);
++  --cms-primary-subtle: #FCECEE;
++  --cms-primary-subtle-hovered: #F8DDE1;
++  --cms-focus: #A54651;
++  --cms-focus-ring-soft: rgb(212 105 119 / 26%);
+ 
+   /* Visit Space Pastel Action (Light) */
+-  --cms-visit-bg: var(--accent-subtle, #EBF5F5);
+-  --cms-visit-fg: var(--accent-text, #286565);
+-  --cms-visit-hover: var(--accent-subtle-hover, #DCEFEF);
++  --cms-visit-bg: var(--cms-surface);
++  --cms-visit-fg: var(--cms-text-primary);
++  --cms-visit-hover: var(--cms-surface-hovered);
+ 
+-  /* Accent-Driven Interactive Pastel Surface (Light) */
+-  --cms-blue-bg: var(--accent-subtle, #EBF5F5);
+-  --cms-blue-fg: var(--accent-text, #286565);
+-  --cms-blue-border: var(--accent-border, #C5E4E4);
++  /* CMS interactive Pastel Surface (Light) */
++  --cms-blue-bg: var(--cms-primary-subtle);
++  --cms-blue-fg: var(--cms-text-primary);
++  --cms-blue-border: var(--cms-border-default);
+ 
+   --cms-lavender-bg: #F3F0FF;
+   --cms-lavender-fg: #5E4DB2;
+@@ -52,7 +52,7 @@
+   --cms-mint-bg: #DCFFF1;
+   --cms-mint-fg: #216E4E;
+   --cms-mint-border: #BAF3DB;
+-  --cms-switch-active: var(--accent-focus, #387A7A);
++  --cms-switch-active: var(--cms-focus);
+ 
+   --cms-peach-bg: #FFF0E5;
+   --cms-peach-fg: #A54800;
+@@ -76,11 +76,11 @@
+   --cms-cyan-border: #C6EDFB;
+ 
+   /* Overlays, Tooltips & Skeletons (Light) */
+-  --cms-tooltip-bg: #1C3045;
+-  --cms-tooltip-fg: #FFFFFF;
++  --cms-tooltip-bg: var(--cms-text-primary);
++  --cms-tooltip-fg: var(--cms-canvas);
+   --cms-backdrop: rgba(9, 30, 66, 0.45);
+-  --cms-skeleton-from: #F1F2F4;
+-  --cms-skeleton-mid: #E7E9EE;
++  --cms-skeleton-from: var(--cms-surface-subtle);
++  --cms-skeleton-mid: var(--cms-border-subtle);
+   --cms-code-bg: rgba(255, 255, 255, 0.85);
+ 
+   /* Geometry & Elevation */
+@@ -96,47 +96,47 @@
+   --cms-shadow-modal: 0 16px 32px -8px rgba(9, 30, 66, 0.2), 0 0 1px rgba(9, 30, 66, 0.24);
+ }
+ 
+-/* Dark Slate CMS Mode (Atlassian-Inspired, Muted Pastel Accents) */
++/* Dark neutral CMS mode */
+ .cms-root[data-cms-theme="dark"] {
+   color-scheme: dark;
+ 
+   /* Neutral Palette (Dark) */
+-  --cms-canvas: #101923;
+-  --cms-sidebar: #0A3037;
+-  --cms-header: #161A1D;
+-  --cms-surface: #1A2634;
+-  --cms-surface-elevated: #223143;
+-  --cms-surface-subtle: #223143;
+-  --cms-surface-hovered: #304154;
+-  --cms-surface-pressed: #38414A;
+-  --cms-border-subtle: #304154;
+-  --cms-border-default: #454F59;
+-  --cms-text-primary: #E6EDF5;
+-  --cms-text-secondary: #B6C2CF;
+-  --cms-text-subtle: #9FADBC;
++  --cms-canvas: #151517;
++  --cms-sidebar: #48292F;
++  --cms-header: #212124;
++  --cms-surface: #212124;
++  --cms-surface-elevated: #28282C;
++  --cms-surface-subtle: #29292D;
++  --cms-surface-hovered: #303035;
++  --cms-surface-pressed: #3A3A40;
++  --cms-border-subtle: #343438;
++  --cms-border-default: #57575F;
++  --cms-text-primary: #FAFAFA;
++  --cms-text-secondary: #A1A1AA;
++  --cms-text-subtle: #9D9DA7;
+ 
+-  /* Primary Interaction (Dark — driven dynamically by Global Accent Color, default #63B7B7) */
+-  --cms-primary: var(--accent-base, #63B7B7);
+-  --cms-primary-hover: var(--accent-hover, #76C0C0);
+-  --cms-primary-hovered: var(--accent-hover, #76C0C0);
+-  --cms-primary-pressed: var(--accent-pressed, #57A1A1);
+-  --cms-primary-fg: var(--accent-on-solid, #1C3045);
+-  --cms-primary-border: var(--accent-solid-border, #63B7B7);
+-  --cms-primary-text: var(--accent-text, #76C6C6);
+-  --cms-primary-subtle: var(--accent-subtle, #2B3F42);
+-  --cms-primary-subtle-hovered: var(--accent-subtle-hover, #314C50);
+-  --cms-focus: var(--accent-focus, #63B7B7);
+-  --cms-focus-ring-soft: var(--accent-glow, rgba(99, 183, 183, 0.3));
++  /* Primary Interaction (Dark — fixed Dusty Red) */
++  --cms-primary: #E98B94;
++  --cms-primary-hover: #F2A1A9;
++  --cms-primary-hovered: var(--cms-primary-hover);
++  --cms-primary-pressed: #DE808B;
++  --cms-primary-fg: #18181B;
++  --cms-primary-border: #E98B94;
++  --cms-primary-text: var(--cms-text-primary);
++  --cms-primary-subtle: #40292D;
++  --cms-primary-subtle-hovered: #553339;
++  --cms-focus: #F2A1A9;
++  --cms-focus-ring-soft: rgb(212 105 119 / 26%);
+ 
+   /* Visit Space Pastel Action (Dark) */
+-  --cms-visit-bg: var(--accent-subtle, #2B3F42);
+-  --cms-visit-fg: var(--accent-text, #76C6C6);
+-  --cms-visit-hover: var(--accent-subtle-hover, #314C50);
++  --cms-visit-bg: var(--cms-surface);
++  --cms-visit-fg: var(--cms-text-primary);
++  --cms-visit-hover: var(--cms-surface-hovered);
+ 
+-  /* Accent-Driven Interactive Pastel Surface (Dark) */
+-  --cms-blue-bg: var(--accent-subtle, #2B3F42);
+-  --cms-blue-fg: var(--accent-text, #76C6C6);
+-  --cms-blue-border: var(--accent-border, #3C6366);
++  /* CMS interactive Pastel Surface (Dark) */
++  --cms-blue-bg: var(--cms-primary-subtle);
++  --cms-blue-fg: var(--cms-text-primary);
++  --cms-blue-border: var(--cms-border-default);
+ 
+   --cms-lavender-bg: #2B273F;
+   --cms-lavender-fg: #B8ACF6;
+@@ -146,7 +146,7 @@
+   --cms-mint-bg: #164B35;
+   --cms-mint-fg: #7EE2B8;
+   --cms-mint-border: #216E4E;
+-  --cms-switch-active: var(--accent-focus, #63B7B7);
++  --cms-switch-active: var(--cms-focus);
+ 
+   --cms-peach-bg: #43290F;
+   --cms-peach-fg: #FEC195;
+@@ -170,11 +170,11 @@
+   --cms-cyan-border: #206A83;
+ 
+   /* Overlays, Tooltips & Skeletons (Dark) */
+-  --cms-tooltip-bg: #E6EDF5;
+-  --cms-tooltip-fg: #101923;
++  --cms-tooltip-bg: var(--cms-text-primary);
++  --cms-tooltip-fg: var(--cms-canvas);
+   --cms-backdrop: rgba(0, 0, 0, 0.65);
+-  --cms-skeleton-from: #1A2634;
+-  --cms-skeleton-mid: #304154;
++  --cms-skeleton-from: var(--cms-surface-subtle);
++  --cms-skeleton-mid: var(--cms-border-subtle);
+   --cms-code-bg: rgba(16, 18, 20, 0.55);
+ 
+   /* Elevation (Dark) */
+diff --git a/components/admin/SettingsEditor/index.vue b/components/admin/SettingsEditor/index.vue
+--- a/components/admin/SettingsEditor/index.vue
++++ b/components/admin/SettingsEditor/index.vue
+@@ -1074,7 +1074,7 @@
+         <div>
+           <h2 class="cms-section-title">Typography &amp; accent</h2>
+           <p class="cms-supporting-text mt-0.5">
+-            Customize your public font and the accent color used across your space and CMS.
++            Customize the font and accent color of your public space.
+           </p>
+         </div>
+ 
+@@ -1148,7 +1148,7 @@
+               Enter a valid 3- or 6-digit HEX color (for example <code class="font-mono text-[12px]">#63B7B7</code>).
+             </p>
+             <p class="cms-helper-text mt-1.5">
+-              Applies to all public themes and your CMS.
++              Applies to all public themes. The CMS keeps its own colors.
+             </p>
+           </div>
+         </div>
+diff --git a/components/views/CmsLogin/index.vue b/components/views/CmsLogin/index.vue
+--- a/components/views/CmsLogin/index.vue
++++ b/components/views/CmsLogin/index.vue
+@@ -3,7 +3,6 @@
+ import '../../../assets/css/cms/index.css';
+ import { useCmsAuth } from '../../../composables/useCmsAuth';
+ import { useCmsTheme } from '../../../composables/useCmsTheme';
+-import { readCachedAccentColor } from '../../../lib/accentColor';
+ 
+ const router = useRouter();
+ const { mode, signInLocalDev, signInWithSupabase } = useCmsAuth();
+@@ -29,9 +28,9 @@
+ const loading = shallowRef(false);
+ const mounted = shallowRef(false);
+ 
+-acquireCmsAppearance(readCachedAccentColor());
+-
+-const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#101214' : '#F7F8FA'));
++acquireCmsAppearance();
++
++const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#151517' : '#F8F8F9'));
+ 
+ useHead({
+   title: 'Sign in | Muffyn Space CMS',
+@@ -48,7 +47,7 @@
+ });
+ 
+ onMounted(() => {
+-  syncCmsAppearance(readCachedAccentColor());
++  syncCmsAppearance();
+   mounted.value = true;
+ });
+ 
+diff --git a/components/views/CmsMain/index.vue b/components/views/CmsMain/index.vue
+--- a/components/views/CmsMain/index.vue
++++ b/components/views/CmsMain/index.vue
+@@ -8,9 +8,7 @@
+ import { useProfileData, type CmsPersistedSnapshot, type DraftPdfsMap } from '../../../composables/useProfileData';
+ import { buildPublicPdfPath, generateCvPdfFilename, isInternalPdfPath } from '../../../lib/pdfDocument';
+ import {
+-  DEFAULT_ACCENT_COLOR,
+   parseHexColor,
+-  readCachedAccentColor,
+ } from '../../../lib/accentColor';
+ import { extractSocialCards, normalizeProfile } from '../../../lib/dataNormalizer';
+ import { inferImageMimeType, validateTwitterUsername } from '../../../lib/seo';
+@@ -43,7 +41,6 @@
+   acquireCmsAppearance,
+   syncCmsAppearance,
+   releaseCmsAppearance,
+-  setCmsAccent,
+ } = useCmsTheme();
+ const { loadCmsData: fetchCmsData, saveCmsData, clearCmsCache } = useProfileData();
+ 
+@@ -137,30 +134,9 @@
+   return candidate && isSafeImageSrc(candidate, { allowSvg: true }) ? candidate : '/favicon.ico';
+ });
+ 
+-const lastValidAccent = shallowRef<string>(readCachedAccentColor());
+-
+-acquireCmsAppearance(lastValidAccent.value);
+-
+-watch(
+-  () => profile.value.accentColor,
+-  (val) => {
+-    const parsed = parseHexColor(val);
+-    if (parsed) {
+-      lastValidAccent.value = parsed;
+-    } else if (!val || !val.trim()) {
+-      lastValidAccent.value = DEFAULT_ACCENT_COLOR;
+-    }
+-  },
+-);
+-
+-watch(
+-  lastValidAccent,
+-  (accent) => {
+-    setCmsAccent(accent);
+-  },
+-);
+-
+-const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#101214' : '#F7F8FA'));
++acquireCmsAppearance();
++
++const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#151517' : '#F8F8F9'));
+ 
+ useHead({
+   title: 'Admin CMS | Muffyn Space',
+@@ -225,7 +201,7 @@
+ let authSubscription: Subscription | null = null;
+ 
+ onMounted(async () => {
+-  syncCmsAppearance(lastValidAccent.value);
++  syncCmsAppearance();
+   window.addEventListener('beforeunload', handleBeforeUnload);
+ 
+   const savedHistory = localStorage.getItem('cms-login-history');
+@@ -258,9 +234,6 @@
+   links.value = result.links;
+   customLogos.value = result.customLogos;
+   profileId.value = result.profileId;
+-  const loadedAccent = parseHexColor(result.profile.accentColor) ?? DEFAULT_ACCENT_COLOR;
+-  lastValidAccent.value = loadedAccent;
+-  setCmsAccent(loadedAccent);
+   lastSavedBundle.value = {
+     profile: result.profile,
+     links: result.links,
+diff --git a/composables/useCmsTheme.ts b/composables/useCmsTheme.ts
+--- a/composables/useCmsTheme.ts
++++ b/composables/useCmsTheme.ts
+@@ -1,14 +1,3 @@
+-import { watch } from 'vue';
+-import {
+-  applyAccentTokensToDocument,
+-  clearAccentTokensFromDocument,
+-  DEFAULT_ACCENT_COLOR,
+-  deriveCmsAccentTokens,
+-  normalizeAccentColor,
+-  parseHexColor,
+-  readCachedAccentColor,
+-} from '../lib/accentColor';
+-
+ export type CmsThemeMode = 'light' | 'dark';
+ 
+ const CMS_THEME_STORAGE_KEY = 'muffyn-cms-theme';
+@@ -32,75 +21,31 @@
+   }
+ }
+ 
+-/**
+- * Independent CMS light/dark preference persisted under `muffyn-cms-theme`
+- * and synchronized CMS accent tokens (`--accent-*`).
+- * Completely isolated from public website themes (`user-theme`, `data-theme`, `active_theme`).
+- */
++/** The CMS uses a fixed palette. Public accent tokens belong to theme previews. */
+ export function useCmsTheme() {
+   const cmsTheme = useState<CmsThemeMode>('muffyn-cms-theme-state', () => 'light');
+-  const cmsAccent = useState<string>('muffyn-cms-accent-state', () => DEFAULT_ACCENT_COLOR);
+   const initialized = useState<boolean>('muffyn-cms-theme-init', () => false);
+   const activeCmsViews = useState<number>('muffyn-cms-active-views', () => 0);
+ 
+-  const applyToDocument = (
+-    theme: CmsThemeMode = cmsTheme.value,
+-    accent: string = cmsAccent.value,
+-  ) => {
++  const syncCmsAppearance = () => {
+     if (typeof document === 'undefined') return;
+-    document.documentElement.setAttribute('data-cms-theme', theme);
+-    applyAccentTokensToDocument(deriveCmsAccentTokens(accent, theme));
++    if (!initialized.value) {
++      cmsTheme.value = readStoredCmsTheme();
++      initialized.value = true;
++    }
++    document.documentElement.setAttribute('data-cms-theme', cmsTheme.value);
+   };
+ 
+-  const initCmsTheme = (accentOverride?: string) => {
+-    if (typeof window === 'undefined') return;
+-    if (!initialized.value) {
+-      cmsTheme.value = readStoredCmsTheme();
+-      const parsedOverride = parseHexColor(accentOverride);
+-      cmsAccent.value = parsedOverride ?? readCachedAccentColor();
+-      initialized.value = true;
+-    } else if (accentOverride !== undefined) {
+-      const parsedOverride = parseHexColor(accentOverride);
+-      if (parsedOverride) {
+-        cmsAccent.value = parsedOverride;
+-      }
+-    }
+-    applyToDocument(cmsTheme.value, cmsAccent.value);
+-  };
+-
+-  const acquireCmsAppearance = (accentOverride?: string) => {
++  const acquireCmsAppearance = () => {
+     activeCmsViews.value += 1;
+-    initCmsTheme(accentOverride);
+-  };
+-
+-  const syncCmsAppearance = (accentOverride?: string) => {
+-    if (typeof window === 'undefined') return;
+-    if (!initialized.value) {
+-      initCmsTheme(accentOverride);
+-      return;
+-    }
+-    if (accentOverride !== undefined) {
+-      const parsedOverride = parseHexColor(accentOverride);
+-      if (parsedOverride) {
+-        cmsAccent.value = parsedOverride;
+-      }
+-    }
+-    applyToDocument(cmsTheme.value, cmsAccent.value);
++    syncCmsAppearance();
+   };
+ 
+   const setCmsTheme = (next: CmsThemeMode) => {
+     cmsTheme.value = next;
+     initialized.value = true;
+     writeStoredCmsTheme(next);
+-    applyToDocument(next, cmsAccent.value);
+-  };
+-
+-  const setCmsAccent = (nextAccent: string) => {
+-    const normalized = normalizeAccentColor(nextAccent, DEFAULT_ACCENT_COLOR);
+-    cmsAccent.value = normalized;
+-    if (initialized.value) {
+-      applyToDocument(cmsTheme.value, normalized);
+-    }
++    syncCmsAppearance();
+   };
+ 
+   const toggleCmsTheme = () => {
+@@ -110,7 +55,6 @@
+   const cleanupDocumentCmsTheme = () => {
+     if (typeof document === 'undefined') return;
+     document.documentElement.removeAttribute('data-cms-theme');
+-    clearAccentTokensFromDocument();
+   };
+ 
+   const releaseCmsAppearance = (currentPath?: string) => {
+@@ -121,23 +65,12 @@
+     }
+   };
+ 
+-  if (import.meta.client) {
+-    watch([cmsTheme, cmsAccent], ([theme, accent]) => {
+-      if (initialized.value) {
+-        applyToDocument(theme, accent);
+-      }
+-    });
+-  }
+-
+   return {
+     cmsTheme,
+-    cmsAccent,
+-    initCmsTheme,
+     acquireCmsAppearance,
+     syncCmsAppearance,
+     releaseCmsAppearance,
+     setCmsTheme,
+-    setCmsAccent,
+     toggleCmsTheme,
+     cleanupDocumentCmsTheme,
+   };
+diff --git a/docs/COMPONENT_STATUS.md b/docs/COMPONENT_STATUS.md
+--- a/docs/COMPONENT_STATUS.md
++++ b/docs/COMPONENT_STATUS.md
+@@ -1,4 +1,6 @@
+ # Component Status Inventory (`COMPONENT_STATUS.md`)
++
++**Dusty Red CMS** — Fixed light and dark palettes in [tokens.css](../assets/css/cms/tokens.css) supersede earlier CMS accent synchronization. The profile accent continues to drive public themes and their previews.
+ 
+ **CMS visual update** — The CMS views, sidebar, topbar, editor panels, settings and shared controls now use the [Midone presentation layer](../assets/css/cms/midone.css). This supersedes earlier visual status labels for CMS components.
+ 
+diff --git a/docs/CURRENT_STATE.md b/docs/CURRENT_STATE.md
+--- a/docs/CURRENT_STATE.md
++++ b/docs/CURRENT_STATE.md
+@@ -1,4 +1,6 @@
+ # Current State Handoff (`CURRENT_STATE.md`)
++
++**Dusty Red CMS** — Fixed light and dark palettes in [tokens.css](../assets/css/cms/tokens.css) supersede earlier CMS accent synchronization. The profile accent continues to drive public themes and their previews.
+ 
+ **CMS visual update** — Login, dashboard, profile and socials, link list and editor, General, Themes and Logo now share a Midone-inspired presentation. See [design notes](../DESIGN.md). Public theme rendering, authentication, storage and publishing contracts are unchanged.
+ 
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -1,4 +1,6 @@
+ # Project Decisions Register (`DECISIONS.md`)
++
++**Dusty Red CMS** — Fixed light and dark palettes in [tokens.css](../assets/css/cms/tokens.css) supersede earlier CMS accent synchronization. The profile accent continues to drive public themes and their previews.
+ 
+ **CMS direction update** — Midone UI supersedes the visual direction in DEC-10. Use the existing Vue components with scoped CMS styles and local Poppins fonts. Preserve the owner accent, light/dark preference and public theme boundaries. No additional UI dependency.
+ 
+diff --git a/assets/css/cms/midone.css b/assets/css/cms/midone.css
+--- a/assets/css/cms/midone.css
++++ b/assets/css/cms/midone.css
+@@ -2,24 +2,24 @@
+ .cms-shell.cms-root { background: var(--cms-sidebar); }
+ .cms-workspace { background: var(--cms-canvas); }
+ .cms-side {
+-  --cms-text-primary: #fff;
+-  --cms-text-secondary: #d2e9e8;
+-  --cms-text-subtle: #a4cdcc;
++  --cms-side-ink: #fff;
++  --cms-side-label: #fff;
+   --cms-surface-hovered: #ffffff14;
+   --cms-border-subtle: #ffffff20;
+-  --cms-focus: #c0f6ee;
++  --cms-focus: #fff;
+   background: var(--cms-sidebar);
+   border: 0;
+   color: white;
+ }
+ .cms-side-brand { height: 78px; margin-inline: 18px; padding-inline: 4px; }
+-.cms-side-brand > div > div:first-child { border: 0; border-radius: 11px; width: 36px; height: 36px; background: var(--cms-primary); color: var(--cms-primary-fg); }
+-.cms-side-label { text-transform: uppercase; font-size: 11px; letter-spacing: .11em; }
++.cms-side-brand > div > div:first-child { border: 0; border-radius: 11px; width: 36px; height: 36px; background: #ffffff24; color: #fff; }
++.cms-side .cms-side-brand > div > div:last-child > div, .cms-side .cms-btn-subtle { color: var(--cms-side-ink); }
++.cms-side .cms-side-label { color: var(--cms-side-label); text-transform: uppercase; font-size: 11px; letter-spacing: .11em; }
+ .cms-side nav button {
+   min-height: 48px;
+   border-radius: 24px 0 0 24px;
+   padding-inline: 18px;
+-  color: var(--cms-text-secondary);
++  color: var(--cms-side-ink);
+ }
+ .cms-side nav button[aria-current] {
+   background: var(--cms-canvas);
+@@ -34,7 +34,7 @@
+ .cms-root .cms-surface-card { border-color: color-mix(in srgb,var(--cms-border-subtle) 66%,transparent); }
+ .cms-root .cms-input { box-shadow: 0 1px 2px #132c4208; font-weight: 400; }
+ .cms-root .cms-input:focus-visible { box-shadow: 0 0 0 3px var(--cms-focus-ring-soft); }
+-.cms-root .cms-btn-primary:not(:disabled) { box-shadow: 0 3px 7px -3px var(--cms-primary-border); }
++.cms-root .cms-btn-primary:not(:disabled) { box-shadow: 0 2px 6px -3px var(--cms-primary-border); }
+ .cms-root .cms-btn-secondary { border-color: var(--cms-border-default); }
+ .cms-root .cms-dropdown-surface { padding: 6px; }
+ .cms-root [role="dialog"] { border-radius: var(--cms-radius-modal); }
+@@ -65,7 +65,7 @@
+ @media (min-width: 900px) {
+   .cms-auth { max-width: 900px; display: grid; grid-template-columns: 44% minmax(0,1fr); border-radius: 24px; background: var(--cms-surface); box-shadow: var(--cms-shadow-overlay); }
+   .cms-auth-brand { display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--cms-sidebar); color: white; font-size: 26px; font-weight: 500; letter-spacing: -.04em; border-radius: 24px 0 0 24px; }
+-  .cms-auth-brand svg { width: 38%; color: #91dfd5; margin-bottom: 16px; }
++  .cms-auth-brand svg { width: 38%; color: #ffe5e8; margin-bottom: 16px; }
+   .cms-auth-form { padding: 42px; }
+   .cms-auth-form > .cms-surface-card { padding: 0; border: 0; box-shadow: none; }
+   .cms-auth-title { align-items: flex-start; text-align: left; }

@@ -252,7 +252,8 @@ const handleSummaryClick = () => {
   <article
     ref="card"
     :class="[
-      'cms-surface-card rounded-[10px] scroll-mt-4 scroll-mb-6 transition-[border-color,background-color,box-shadow] duration-200',
+      'cms-link-row cms-surface-card scroll-mt-4 scroll-mb-6 transition-[border-color,background-color,box-shadow] duration-200',
+      expanded && !isReorderMode ? 'cms-link-open' : '',
       isHighlighted
         ? 'border-[var(--cms-focus)] ring-2 ring-[var(--cms-focus-ring-soft)]'
         : expanded

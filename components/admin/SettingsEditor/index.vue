@@ -485,11 +485,11 @@ onMounted(() => {
 
 <template>
   <div>
-    <!-- Horizontal Settings Tabs (Atlassian Pattern) -->
+    <!-- Settings navigation -->
     <div
       role="tablist"
       aria-label="Settings sections"
-      class="flex items-center gap-1.5 border-b border-[var(--cms-border-subtle)] mb-6 overflow-x-auto cms-scrollbar"
+      class="cms-tabs flex items-center gap-1 mb-5 overflow-x-auto cms-scrollbar"
     >
       <button
         v-for="(tab, idx) in settingsTabs"
@@ -511,11 +511,6 @@ onMounted(() => {
         @keydown="(e) => handleTabKeydown(e, idx)"
       >
         <span>{{ tab.label }}</span>
-        <span
-          v-if="activeTab === tab.id"
-          aria-hidden="true"
-          class="absolute left-0 right-0 bottom-0 h-[2.5px] bg-[var(--cms-focus)] rounded-t-full"
-        />
       </button>
     </div>
 
@@ -861,7 +856,7 @@ onMounted(() => {
               Default theme applied for visitors on your public website. Changing this setting does not affect the CMS.
             </p>
           </div>
-          <AdminUiCmsBadge tone="lavender">
+          <AdminUiCmsBadge class="w-fit" tone="lavender">
             6 themes available
           </AdminUiCmsBadge>
         </div>
@@ -1074,7 +1069,7 @@ onMounted(() => {
         <div>
           <h2 class="cms-section-title">Typography &amp; accent</h2>
           <p class="cms-supporting-text mt-0.5">
-            Customize your public font and the accent color used across your space and CMS.
+            Customize the font and accent color of your public space.
           </p>
         </div>
 
@@ -1148,7 +1143,7 @@ onMounted(() => {
               Enter a valid 3- or 6-digit HEX color (for example <code class="font-mono text-[12px]">#63B7B7</code>).
             </p>
             <p class="cms-helper-text mt-1.5">
-              Applies to all public themes and your CMS.
+              Applies to all public themes. The CMS keeps its own colors.
             </p>
           </div>
         </div>
@@ -1217,7 +1212,7 @@ onMounted(() => {
   color: #1A0DAB;
 }
 
-:global([data-cms-theme="dark"]) .search-snippet-title {
+:global([data-cms-theme="dark"] .search-snippet-title) {
   color: #8AB4F8;
 }
 </style>

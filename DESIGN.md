@@ -1,5 +1,7 @@
 # Baseline Design System (`DESIGN.md`)
 
+**CMS design direction — Midone UI only.** Use the inset workspace, dusty red navigation, grouped settings and responsive editor layout in [midone.css](assets/css/cms/midone.css). The [tokens](assets/css/cms/tokens.css) are authoritative for light and dark colors, elevation and radii. Keep Poppins, a fixed CMS palette, configurable public accent and the persistent save row. Earlier CMS design notes below are historical.
+
 > **Status**: **Baseline Under Review** — Documents the existing visual system captured during Phase 0. This is **not** an approved final visual identity. Do not apply changes until the owner authorizes a design phase.
 
 ---
@@ -83,7 +85,7 @@ Earlier observations on shared public cards were superseded by the Phase 2.0 the
 ## 9. Decision Status: Baseline vs. Owner-Approved CMS Design vs. Pending Public Exploration
 
 - **Public website** follows the Phase 2.0–2.1 directions above (CMS-controlled Clean Light `Bento Grid`/`Classic List` layout, refined Studio Poster proportions, Liquid Glass wallpaper & glass customization). Owner visual review of the implementation is pending.
-- **Approved CMS Direction (Phase 1.0–1.4)**: **Muffyn Space CMS — Atlassian-inspired pastel design system** with independent light/dark mode (`assets/css/cms/` + `composables/useCmsTheme.ts` + `.cms-root[data-cms-theme]` isolation).
+- **Historical CMS Direction (Phase 1.0–1.4)**: **Muffyn Space CMS — Atlassian-inspired pastel design system** with independent light/dark mode (`assets/css/cms/` + `composables/useCmsTheme.ts` + `.cms-root[data-cms-theme]` isolation).
   - **Tokens (`assets/css/cms/tokens.css`)**:
     - *Light Mode (`light`, default)*: Canvas `#F7F8FA`, Sidebar/Header/Surface `#FFFFFF`, Subtle `#F1F2F4`, Borders `#DCDFE4`/`#B3B9C4`, Ink `#172B4D`/`#44546F`/`#55637A`, Primary `#0C66E4` (`#0055CC` hover / `#FFFFFF` fg), Visit Space `#E9F2FF`/`#0055CC`, and 7 WCAG AA pastel accent pairs.
     - *Dark Mode (`dark`)*: Canvas `#101214`, Sidebar/Header `#161A1D`, Surface `#1D2125`, Elevated `#22272B`, Borders `#2C333A`/`#454F59`, Ink `#E6EDF5`/`#B6C2CF`/`#9FADBC`, Primary `#579DFF` (`#85B8FF` hover / `#092957` fg), and muted dark pastel pairs (`#1C2B41`/`#85B8FF`, `#2B273F`/`#B8ACF6`, `#164B35`/`#7EE2B8`, `#43290F`/`#FEC195`, `#352C0F`/`#F5CD47`, `#42221F`/`#FD9891`, `#164555`/`#9DD9EE`). Persisted independently in `localStorage` key `muffyn-cms-theme` (never modifies `user-theme`, `data-theme`, or `profiles.active_theme`).

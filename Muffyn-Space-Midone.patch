@@ -1,0 +1,793 @@
+diff --git a/DESIGN.md b/DESIGN.md
+--- a/DESIGN.md
++++ b/DESIGN.md
+@@ -1,4 +1,6 @@
+ # Baseline Design System (`DESIGN.md`)
++
++**CMS design direction — Midone UI only.** Use the inset workspace, deep teal navigation, grouped settings and responsive editor layout in [midone.css](assets/css/cms/midone.css). The [tokens](assets/css/cms/tokens.css) are authoritative for light and dark colors, elevation and radii. Keep Poppins, configurable accent and the persistent save row. Earlier CMS design notes below are historical.
+ 
+ > **Status**: **Baseline Under Review** — Documents the existing visual system captured during Phase 0. This is **not** an approved final visual identity. Do not apply changes until the owner authorizes a design phase.
+ 
+@@ -83,7 +85,7 @@
+ ## 9. Decision Status: Baseline vs. Owner-Approved CMS Design vs. Pending Public Exploration
+ 
+ - **Public website** follows the Phase 2.0–2.1 directions above (CMS-controlled Clean Light `Bento Grid`/`Classic List` layout, refined Studio Poster proportions, Liquid Glass wallpaper & glass customization). Owner visual review of the implementation is pending.
+-- **Approved CMS Direction (Phase 1.0–1.4)**: **Muffyn Space CMS — Atlassian-inspired pastel design system** with independent light/dark mode (`assets/css/cms/` + `composables/useCmsTheme.ts` + `.cms-root[data-cms-theme]` isolation).
++- **Historical CMS Direction (Phase 1.0–1.4)**: **Muffyn Space CMS — Atlassian-inspired pastel design system** with independent light/dark mode (`assets/css/cms/` + `composables/useCmsTheme.ts` + `.cms-root[data-cms-theme]` isolation).
+   - **Tokens (`assets/css/cms/tokens.css`)**:
+     - *Light Mode (`light`, default)*: Canvas `#F7F8FA`, Sidebar/Header/Surface `#FFFFFF`, Subtle `#F1F2F4`, Borders `#DCDFE4`/`#B3B9C4`, Ink `#172B4D`/`#44546F`/`#55637A`, Primary `#0C66E4` (`#0055CC` hover / `#FFFFFF` fg), Visit Space `#E9F2FF`/`#0055CC`, and 7 WCAG AA pastel accent pairs.
+     - *Dark Mode (`dark`)*: Canvas `#101214`, Sidebar/Header `#161A1D`, Surface `#1D2125`, Elevated `#22272B`, Borders `#2C333A`/`#454F59`, Ink `#E6EDF5`/`#B6C2CF`/`#9FADBC`, Primary `#579DFF` (`#85B8FF` hover / `#092957` fg), and muted dark pastel pairs (`#1C2B41`/`#85B8FF`, `#2B273F`/`#B8ACF6`, `#164B35`/`#7EE2B8`, `#43290F`/`#FEC195`, `#352C0F`/`#F5CD47`, `#42221F`/`#FD9891`, `#164555`/`#9DD9EE`). Persisted independently in `localStorage` key `muffyn-cms-theme` (never modifies `user-theme`, `data-theme`, or `profiles.active_theme`).
+diff --git a/assets/css/cms/base.css b/assets/css/cms/base.css
+--- a/assets/css/cms/base.css
++++ b/assets/css/cms/base.css
+@@ -1,16 +1,16 @@
+ /* Muffyn Space CMS — Isolated Base Styles & Poppins Typography Scale */
+ html.cms-html {
+-  background-color: #F7F8FA;
++  background-color: #F1F5F9;
+   color-scheme: light;
+ }
+ 
+ html.cms-html[data-cms-theme="dark"] {
+-  background-color: #101214;
++  background-color: #101923;
+   color-scheme: dark;
+ }
+ 
+ body.cms-body {
+-  background-color: #F7F8FA;
++  background-color: #F1F5F9;
+   background-image: none;
+   color: #172B4D;
+   font-family: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, "Helvetica Neue", Arial, sans-serif;
+@@ -19,7 +19,7 @@
+ }
+ 
+ html[data-cms-theme="dark"] body.cms-body {
+-  background-color: #101214;
++  background-color: #101923;
+   color: #E6EDF5;
+ }
+ 
+@@ -38,7 +38,7 @@
+ .cms-root h1 {
+   font-family: var(--cms-font-sans);
+   color: var(--cms-text-primary);
+-  font-weight: 600;
++  font-weight: 500;
+   text-wrap: balance;
+ }
+ 
+@@ -69,7 +69,7 @@
+ /* Typography Role Helpers */
+ .cms-page-title {
+   font-size: 24px;
+-  font-weight: 600;
++  font-weight: 500;
+   line-height: 32px;
+   letter-spacing: -0.01em;
+   color: var(--cms-text-primary);
+@@ -77,7 +77,7 @@
+ 
+ .cms-metric-value {
+   font-size: 28px;
+-  font-weight: 600;
++  font-weight: 500;
+   line-height: 36px;
+   letter-spacing: -0.015em;
+   color: var(--cms-text-primary);
+diff --git a/assets/css/cms/index.css b/assets/css/cms/index.css
+--- a/assets/css/cms/index.css
++++ b/assets/css/cms/index.css
+@@ -2,3 +2,4 @@
+ @import './tokens.css';
+ @import './base.css';
+ @import './components.css';
++@import './midone.css';
+diff --git a/assets/css/cms/tokens.css b/assets/css/cms/tokens.css
+--- a/assets/css/cms/tokens.css
++++ b/assets/css/cms/tokens.css
+@@ -7,18 +7,18 @@
+   --cms-font-sans: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, "Helvetica Neue", Arial, sans-serif;
+ 
+   /* Neutral Palette (Light) */
+-  --cms-canvas: #F7F8FA;
+-  --cms-sidebar: #FFFFFF;
++  --cms-canvas: #F1F5F9;
++  --cms-sidebar: #103F44;
+   --cms-header: #FFFFFF;
+   --cms-surface: #FFFFFF;
+   --cms-surface-elevated: #FFFFFF;
+   --cms-surface-subtle: #F1F2F4;
+   --cms-surface-hovered: #F1F2F4;
+-  --cms-surface-pressed: #DCDFE4;
+-  --cms-border-subtle: #DCDFE4;
+-  --cms-border-default: #B3B9C4;
+-  --cms-text-primary: #172B4D;
+-  --cms-text-secondary: #44546F;
++  --cms-surface-pressed: #DFE6EE;
++  --cms-border-subtle: #DFE6EE;
++  --cms-border-default: #B8C5D3;
++  --cms-text-primary: #1C3045;
++  --cms-text-secondary: #465B70;
+   --cms-text-subtle: #55637A;
+ 
+   /* Primary Interaction (Light — driven dynamically by Global Accent Color, default #63B7B7) */
+@@ -26,7 +26,7 @@
+   --cms-primary-hover: var(--accent-hover, #58A3A3);
+   --cms-primary-hovered: var(--accent-hover, #58A3A3);
+   --cms-primary-pressed: var(--accent-pressed, #4D8F8F);
+-  --cms-primary-fg: var(--accent-on-solid, #172B4D);
++  --cms-primary-fg: var(--accent-on-solid, #1C3045);
+   --cms-primary-border: var(--accent-solid-border, #387A7A);
+   --cms-primary-text: var(--accent-text, #286565);
+   --cms-primary-subtle: var(--accent-subtle, #EBF5F5);
+@@ -76,7 +76,7 @@
+   --cms-cyan-border: #C6EDFB;
+ 
+   /* Overlays, Tooltips & Skeletons (Light) */
+-  --cms-tooltip-bg: #172B4D;
++  --cms-tooltip-bg: #1C3045;
+   --cms-tooltip-fg: #FFFFFF;
+   --cms-backdrop: rgba(9, 30, 66, 0.45);
+   --cms-skeleton-from: #F1F2F4;
+@@ -84,13 +84,13 @@
+   --cms-code-bg: rgba(255, 255, 255, 0.85);
+ 
+   /* Geometry & Elevation */
+-  --cms-radius-badge: 6px;
+-  --cms-radius-control: 6px;
+-  --cms-radius-nav: 6px;
+-  --cms-radius-dropdown: 8px;
++  --cms-radius-badge: 999px;
++  --cms-radius-control: 9px;
++  --cms-radius-nav: 10px;
++  --cms-radius-dropdown: 12px;
+   --cms-radius-card: 12px;
+-  --cms-radius-modal: 12px;
+-  --cms-shadow-card: 0 1px 2px rgba(9, 30, 66, 0.06);
++  --cms-radius-modal: 18px;
++  --cms-shadow-card: 0 3px 12px -5px rgb(22 50 78 / 13%), 0 1px 2px rgb(22 50 78 / 3%);
+   --cms-shadow-dropdown: 0 4px 12px rgba(9, 30, 66, 0.12), 0 0 1px rgba(9, 30, 66, 0.16);
+   --cms-shadow-overlay: 0 8px 24px -4px rgba(9, 30, 66, 0.14), 0 0 1px rgba(9, 30, 66, 0.18);
+   --cms-shadow-modal: 0 16px 32px -8px rgba(9, 30, 66, 0.2), 0 0 1px rgba(9, 30, 66, 0.24);
+@@ -101,15 +101,15 @@
+   color-scheme: dark;
+ 
+   /* Neutral Palette (Dark) */
+-  --cms-canvas: #101214;
+-  --cms-sidebar: #161A1D;
++  --cms-canvas: #101923;
++  --cms-sidebar: #0A3037;
+   --cms-header: #161A1D;
+-  --cms-surface: #1D2125;
+-  --cms-surface-elevated: #22272B;
+-  --cms-surface-subtle: #22272B;
+-  --cms-surface-hovered: #2C333A;
++  --cms-surface: #1A2634;
++  --cms-surface-elevated: #223143;
++  --cms-surface-subtle: #223143;
++  --cms-surface-hovered: #304154;
+   --cms-surface-pressed: #38414A;
+-  --cms-border-subtle: #2C333A;
++  --cms-border-subtle: #304154;
+   --cms-border-default: #454F59;
+   --cms-text-primary: #E6EDF5;
+   --cms-text-secondary: #B6C2CF;
+@@ -120,7 +120,7 @@
+   --cms-primary-hover: var(--accent-hover, #76C0C0);
+   --cms-primary-hovered: var(--accent-hover, #76C0C0);
+   --cms-primary-pressed: var(--accent-pressed, #57A1A1);
+-  --cms-primary-fg: var(--accent-on-solid, #172B4D);
++  --cms-primary-fg: var(--accent-on-solid, #1C3045);
+   --cms-primary-border: var(--accent-solid-border, #63B7B7);
+   --cms-primary-text: var(--accent-text, #76C6C6);
+   --cms-primary-subtle: var(--accent-subtle, #2B3F42);
+@@ -171,15 +171,15 @@
+ 
+   /* Overlays, Tooltips & Skeletons (Dark) */
+   --cms-tooltip-bg: #E6EDF5;
+-  --cms-tooltip-fg: #101214;
++  --cms-tooltip-fg: #101923;
+   --cms-backdrop: rgba(0, 0, 0, 0.65);
+-  --cms-skeleton-from: #1D2125;
+-  --cms-skeleton-mid: #2C333A;
++  --cms-skeleton-from: #1A2634;
++  --cms-skeleton-mid: #304154;
+   --cms-code-bg: rgba(16, 18, 20, 0.55);
+ 
+   /* Elevation (Dark) */
+   --cms-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+-  --cms-shadow-dropdown: 0 8px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px #2C333A;
+-  --cms-shadow-overlay: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px #2C333A;
+-  --cms-shadow-modal: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 0 1px #2C333A;
++  --cms-shadow-dropdown: 0 8px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px #304154;
++  --cms-shadow-overlay: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px #304154;
++  --cms-shadow-modal: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 0 1px #304154;
+ }
+diff --git a/components/admin/GlassEditor/index.vue b/components/admin/GlassEditor/index.vue
+--- a/components/admin/GlassEditor/index.vue
++++ b/components/admin/GlassEditor/index.vue
+@@ -117,7 +117,7 @@
+ </script>
+ 
+ <template>
+-  <section class="cms-surface-card p-4 sm:p-6 space-y-5">
++  <section class="cms-glass-controls cms-surface-card p-4 sm:p-6 space-y-5">
+     <div class="flex flex-wrap justify-between items-start gap-3">
+       <div>
+         <h2 class="cms-section-title">Liquid Glass customization</h2>
+diff --git a/components/admin/LinkEditorItem/index.vue b/components/admin/LinkEditorItem/index.vue
+--- a/components/admin/LinkEditorItem/index.vue
++++ b/components/admin/LinkEditorItem/index.vue
+@@ -252,7 +252,8 @@
+   <article
+     ref="card"
+     :class="[
+-      'cms-surface-card rounded-[10px] scroll-mt-4 scroll-mb-6 transition-[border-color,background-color,box-shadow] duration-200',
++      'cms-link-row cms-surface-card scroll-mt-4 scroll-mb-6 transition-[border-color,background-color,box-shadow] duration-200',
++      expanded && !isReorderMode ? 'cms-link-open' : '',
+       isHighlighted
+         ? 'border-[var(--cms-focus)] ring-2 ring-[var(--cms-focus-ring-soft)]'
+         : expanded
+diff --git a/components/admin/LinksManager/index.vue b/components/admin/LinksManager/index.vue
+--- a/components/admin/LinksManager/index.vue
++++ b/components/admin/LinksManager/index.vue
+@@ -161,7 +161,7 @@
+ <template>
+   <div class="space-y-3">
+     <!-- Compact Toolbar -->
+-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
++    <div class="cms-links-toolbar flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
+       <div class="flex items-center gap-2.5">
+         <h2 class="cms-section-title">
+           All links
+diff --git a/components/admin/MasterLogoManager/index.vue b/components/admin/MasterLogoManager/index.vue
+--- a/components/admin/MasterLogoManager/index.vue
++++ b/components/admin/MasterLogoManager/index.vue
+@@ -102,7 +102,7 @@
+ 
+     <!-- Compact Table List -->
+     <div class="cms-surface-card overflow-hidden">
+-      <div class="overflow-x-auto cms-scrollbar">
++      <div role="region" tabindex="0" aria-label="Saved logos" class="cms-logo-list overflow-x-auto cms-scrollbar">
+         <table class="w-full text-left border-collapse">
+           <thead>
+             <tr class="bg-[var(--cms-canvas)] border-b border-[var(--cms-border-subtle)] text-[13px] leading-[18px] font-medium text-[var(--cms-text-secondary)]">
+diff --git a/components/admin/ProfileEditor/index.vue b/components/admin/ProfileEditor/index.vue
+--- a/components/admin/ProfileEditor/index.vue
++++ b/components/admin/ProfileEditor/index.vue
+@@ -14,6 +14,7 @@
+ }>();
+ 
+ const { cmsTheme } = useCmsTheme();
++const failedAvatar = shallowRef<string>();
+ const avatarInputRef = useTemplateRef<HTMLInputElement>('avatarInput');
+ const selectedFile = shallowRef<File | null>(null);
+ const showCropper = shallowRef(false);
+@@ -88,7 +89,7 @@
+ </script>
+ 
+ <template>
+-  <div class="space-y-6">
++  <div class="cms-profile-panels">
+     <!-- Avatar Section -->
+     <section class="cms-surface-card p-6">
+       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+@@ -98,7 +99,7 @@
+             Displayed at the top of your public link-in-bio page.
+           </p>
+         </div>
+-        <AdminUiCmsBadge v-if="profile.avatar && isSafeImageSrc(profile.avatar)" tone="mint" dot>
++        <AdminUiCmsBadge v-if="profile.avatar && profile.avatar !== failedAvatar && isSafeImageSrc(profile.avatar)" tone="mint" dot>
+           Image set
+         </AdminUiCmsBadge>
+         <AdminUiCmsBadge v-else tone="neutral">
+@@ -107,11 +108,12 @@
+       </div>
+ 
+       <div class="flex flex-col sm:flex-row items-center sm:items-start gap-5">
+-        <div class="w-20 h-20 rounded-full overflow-hidden bg-[var(--cms-surface-subtle)] border border-[var(--cms-border-subtle)] flex items-center justify-center shrink-0">
++        <div class="w-24 h-24 rounded-full overflow-hidden bg-[var(--cms-surface-subtle)] border border-[var(--cms-border-subtle)] flex items-center justify-center shrink-0">
+           <img
+-            v-if="profile.avatar && isSafeImageSrc(profile.avatar)"
++            v-if="profile.avatar && profile.avatar !== failedAvatar && isSafeImageSrc(profile.avatar)"
+             :src="profile.avatar"
+             alt="Current profile avatar"
++            @error="failedAvatar = profile.avatar"
+             width="80"
+             height="80"
+             class="w-full h-full object-cover"
+@@ -143,7 +145,7 @@
+             </button>
+ 
+             <button
+-              v-if="profile.avatar && isSafeImageSrc(profile.avatar)"
++              v-if="profile.avatar && profile.avatar !== failedAvatar && isSafeImageSrc(profile.avatar)"
+               type="button"
+               class="cms-btn cms-btn-secondary w-full sm:w-auto"
+               @click="showPreview = true"
+diff --git a/components/admin/SettingsEditor/index.vue b/components/admin/SettingsEditor/index.vue
+--- a/components/admin/SettingsEditor/index.vue
++++ b/components/admin/SettingsEditor/index.vue
+@@ -485,11 +485,11 @@
+ 
+ <template>
+   <div>
+-    <!-- Horizontal Settings Tabs (Atlassian Pattern) -->
++    <!-- Settings navigation -->
+     <div
+       role="tablist"
+       aria-label="Settings sections"
+-      class="flex items-center gap-1.5 border-b border-[var(--cms-border-subtle)] mb-6 overflow-x-auto cms-scrollbar"
++      class="cms-tabs flex items-center gap-1 mb-5 overflow-x-auto cms-scrollbar"
+     >
+       <button
+         v-for="(tab, idx) in settingsTabs"
+@@ -514,7 +514,7 @@
+         <span
+           v-if="activeTab === tab.id"
+           aria-hidden="true"
+-          class="absolute left-0 right-0 bottom-0 h-[2.5px] bg-[var(--cms-focus)] rounded-t-full"
++          class="sr-only"
+         />
+       </button>
+     </div>
+diff --git a/components/admin/Sidebar/index.vue b/components/admin/Sidebar/index.vue
+--- a/components/admin/Sidebar/index.vue
++++ b/components/admin/Sidebar/index.vue
+@@ -80,12 +80,12 @@
+   <aside
+     aria-label="Primary CMS navigation"
+     :class="[
+-      'fixed top-0 left-0 h-full w-[240px] z-50 lg:static lg:z-auto lg:h-full lg:min-h-0 lg:overflow-hidden bg-[var(--cms-sidebar)] border-r border-[var(--cms-border-subtle)] flex flex-col overscroll-contain transition-transform duration-200 ease-out',
++      'cms-side fixed top-0 left-0 h-full w-[240px] z-50 lg:static lg:z-auto lg:h-full lg:min-h-0 lg:overflow-hidden bg-[var(--cms-sidebar)] border-r border-[var(--cms-border-subtle)] flex flex-col overscroll-contain transition-transform duration-200 ease-out',
+       mobileOpen ? 'translate-x-0 shadow-[var(--cms-shadow-overlay)]' : '-translate-x-full lg:translate-x-0'
+     ]"
+   >
+     <!-- Brand Header -->
+-    <div class="h-[60px] px-4 border-b border-[var(--cms-border-subtle)] flex items-center justify-between shrink-0">
++    <div class="cms-side-brand h-[60px] px-4 border-b border-[var(--cms-border-subtle)] flex items-center justify-between shrink-0">
+       <div class="flex items-center gap-2.5 min-w-0">
+         <div class="w-8 h-8 rounded-[var(--cms-radius-nav)] bg-[var(--cms-blue-bg)] border border-[var(--cms-blue-border)] text-[var(--cms-blue-fg)] flex items-center justify-center shrink-0">
+           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-[18px] h-[18px]" aria-hidden="true">
+@@ -120,9 +120,9 @@
+     </div>
+ 
+     <!-- Navigation Groups (Explicit Full-Width Vertical Rows) -->
+-    <nav class="flex-1 min-h-0 overflow-y-auto cms-scrollbar px-3 py-5 flex flex-col gap-6">
++    <nav class="flex-1 min-h-0 overflow-y-auto cms-scrollbar pl-4 pr-0 py-7 flex flex-col gap-6">
+       <div v-for="group in navGroups" :key="group.label" class="flex flex-col gap-2">
+-        <div class="px-3 text-[12px] leading-[16px] font-medium text-[var(--cms-text-subtle)]">
++        <div class="cms-side-label px-3 text-[12px] leading-[16px] font-medium text-[var(--cms-text-subtle)]">
+           {{ group.label }}
+         </div>
+ 
+@@ -142,7 +142,7 @@
+               <span
+                 v-if="activeTab === item.id"
+                 aria-hidden="true"
+-                class="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--cms-focus)]"
++                class="cms-side-marker"
+               />
+ 
+               <span class="shrink-0 flex items-center justify-center" aria-hidden="true">
+diff --git a/components/admin/SocialsEditor/index.vue b/components/admin/SocialsEditor/index.vue
+--- a/components/admin/SocialsEditor/index.vue
++++ b/components/admin/SocialsEditor/index.vue
+@@ -127,7 +127,7 @@
+ </script>
+ 
+ <template>
+-  <section class="cms-surface-card p-6 w-full min-w-0">
++  <section class="cms-socials cms-surface-card p-6 w-full min-w-0">
+     <!-- Lightweight Empty State -->
+     <div
+       v-if="rows.length === 0"
+diff --git a/components/admin/Topbar/index.vue b/components/admin/Topbar/index.vue
+--- a/components/admin/Topbar/index.vue
++++ b/components/admin/Topbar/index.vue
+@@ -29,7 +29,7 @@
+ </script>
+ 
+ <template>
+-  <header class="h-[60px] shrink-0 bg-[var(--cms-header)] border-b border-[var(--cms-border-subtle)] cms-page-px flex items-center justify-between gap-3">
++  <header class="cms-top h-[60px] shrink-0 bg-[var(--cms-header)] border-b border-[var(--cms-border-subtle)] cms-page-px flex items-center justify-between gap-3">
+     <!-- Left: Single Mobile Hamburger + Breadcrumb -->
+     <div class="flex items-center gap-2.5 min-w-0">
+       <button
+@@ -60,14 +60,14 @@
+           {{ sectionLabels[activeTab] }}
+         </span>
+         <template v-if="activeTab === 'settings' && settingsTab === 'appearance'">
+-          <span class="text-[var(--cms-border-default)] select-none" aria-hidden="true">/</span>
+-          <span class="font-normal text-[var(--cms-text-secondary)] truncate">
++          <span class="hidden sm:inline text-[var(--cms-border-default)] select-none" aria-hidden="true">/</span>
++          <span class="hidden sm:inline font-normal text-[var(--cms-text-secondary)] truncate">
+             Themes
+           </span>
+         </template>
+         <template v-else-if="activeTab === 'settings' && settingsTab === 'master-logo'">
+-          <span class="text-[var(--cms-border-default)] select-none" aria-hidden="true">/</span>
+-          <span class="font-normal text-[var(--cms-text-secondary)] truncate">
++          <span class="hidden sm:inline text-[var(--cms-border-default)] select-none" aria-hidden="true">/</span>
++          <span class="hidden sm:inline font-normal text-[var(--cms-text-secondary)] truncate">
+             Logo
+           </span>
+         </template>
+diff --git a/components/admin/ui/CmsPageHeader.vue b/components/admin/ui/CmsPageHeader.vue
+--- a/components/admin/ui/CmsPageHeader.vue
++++ b/components/admin/ui/CmsPageHeader.vue
+@@ -6,7 +6,7 @@
+ </script>
+ 
+ <template>
+-  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 mb-5 border-b border-[var(--cms-border-subtle)]">
++  <div class="cms-heading flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-6">
+     <div class="min-w-0">
+       <div class="flex flex-wrap items-center gap-2.5">
+         <h1 class="cms-page-title">
+diff --git a/components/views/CmsLogin/index.vue b/components/views/CmsLogin/index.vue
+--- a/components/views/CmsLogin/index.vue
++++ b/components/views/CmsLogin/index.vue
+@@ -104,7 +104,7 @@
+ <template>
+   <div
+     v-if="mounted"
+-    class="cms-root min-h-screen flex flex-col items-center justify-center px-4 py-10 relative"
++    class="cms-root cms-login min-h-screen flex flex-col items-center justify-center px-4 py-10 relative"
+     :data-cms-theme="cmsTheme"
+   >
+     <!-- Independent CMS Theme Toggle -->
+@@ -151,10 +151,19 @@
+       </AdminUiCmsTooltip>
+     </div>
+ 
+-    <main class="w-full max-w-[420px]">
++    <main class="cms-auth">
++      <div class="cms-auth-brand" aria-hidden="true">
++        <svg viewBox="0 0 240 200" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="24">
++          <path d="M35 153V78a43 43 0 0 1 86 0v45" />
++          <path d="M121 123V78a42 42 0 0 1 84 0v75" opacity=".52" />
++          <circle cx="121" cy="165" r="12" fill="currentColor" stroke="none" />
++        </svg>
++        <div>Muffyn Space</div>
++      </div>
++      <div class="cms-auth-form">
+       <div class="cms-surface-card p-7 sm:p-8">
+         <!-- Brand Header -->
+-        <div class="flex flex-col items-center text-center mb-7">
++        <div class="cms-auth-title flex flex-col items-center text-center mb-7">
+           <div class="w-11 h-11 rounded-[var(--cms-radius-nav)] bg-[var(--cms-blue-bg)] border border-[var(--cms-blue-border)] text-[var(--cms-blue-fg)] flex items-center justify-center mb-4">
+             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-5 h-5" aria-hidden="true">
+               <rect x="3" y="3" width="7" height="7" rx="1.5" />
+@@ -262,6 +271,7 @@
+           <span>Visit Space</span>
+         </a>
+       </div>
++      </div>
+     </main>
+   </div>
+ </template>
+diff --git a/components/views/CmsMain/index.vue b/components/views/CmsMain/index.vue
+--- a/components/views/CmsMain/index.vue
++++ b/components/views/CmsMain/index.vue
+@@ -58,6 +58,7 @@
+ const activeSettingsTab = shallowRef<SettingsSubTab>('general');
+ const mainScrollRef = useTemplateRef<HTMLElement>('mainScroll');
+ 
++const failedAvatar = shallowRef<string>();
+ const profile = ref<ProfileData>(normalizeProfile(null));
+ const links = ref<LinkItem[]>([]);
+ const customLogos = ref<MasterLogo[]>([]);
+@@ -749,7 +750,7 @@
+           <div class="cms-skeleton h-4 w-72 max-w-full" />
+         </div>
+ 
+-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
++        <div class="cms-metrics grid grid-cols-2 xl:grid-cols-4 gap-5">
+           <div v-for="n in 4" :key="n" class="cms-surface-card p-5 space-y-3">
+             <div class="cms-skeleton h-3.5 w-24" />
+             <div class="cms-skeleton h-8 w-14" />
+@@ -762,7 +763,7 @@
+ 
+   <!-- Application Frame -->
+   <div v-else class="cms-root cms-shell" :data-cms-theme="cmsTheme">
+-    <!-- Notification Banner (Atlassian Flag pattern) -->
++    <!-- Notification banner -->
+     <AdminUiCmsToast :toast="toast" @dismiss="toast = null" />
+ 
+     <!-- Delete Link Confirmation Dialog -->
+@@ -821,7 +822,7 @@
+         <template v-if="activeTab === 'dashboard'">
+           <AdminUiCmsPageHeader
+             title="Dashboard"
+-            description="Overview of your public profile, links, and recent CMS sessions."
++            description="Your profile, published links and recent activity."
+           >
+             <template #actions>
+               <button
+@@ -843,9 +844,9 @@
+ 
+           <div class="space-y-5">
+             <!-- Pastel Summary Metrics -->
+-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
++            <div class="cms-metrics grid grid-cols-2 xl:grid-cols-4 gap-5">
+               <!-- Total links (Pastel Blue) -->
+-              <div class="cms-surface-card p-5 flex items-start justify-between gap-3">
++              <div class="cms-metric cms-surface-card p-5 flex items-start justify-between gap-3">
+                 <div>
+                   <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-secondary)]">Total links</div>
+                   <div class="cms-metric-value mt-2">
+@@ -861,7 +862,7 @@
+               </div>
+ 
+               <!-- Active links (Pastel Mint) -->
+-              <div class="cms-surface-card p-5 flex items-start justify-between gap-3">
++              <div class="cms-metric cms-surface-card p-5 flex items-start justify-between gap-3">
+                 <div>
+                   <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-secondary)]">Active links</div>
+                   <div class="cms-metric-value mt-2">
+@@ -877,7 +878,7 @@
+               </div>
+ 
+               <!-- Featured links (Pastel Peach) -->
+-              <div class="cms-surface-card p-5 flex items-start justify-between gap-3">
++              <div class="cms-metric cms-surface-card p-5 flex items-start justify-between gap-3">
+                 <div>
+                   <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-secondary)]">Featured links</div>
+                   <div class="cms-metric-value mt-2">
+@@ -893,7 +894,7 @@
+               </div>
+ 
+               <!-- Inactive links (Pastel Lavender) -->
+-              <div class="cms-surface-card p-5 flex items-start justify-between gap-3">
++              <div class="cms-metric cms-surface-card p-5 flex items-start justify-between gap-3">
+                 <div>
+                   <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-secondary)]">Inactive links</div>
+                   <div class="cms-metric-value mt-2">
+@@ -910,7 +911,7 @@
+             </div>
+ 
+             <!-- Profile Snapshot + Recent Sessions (Equal 50:50 Stretch Grid) -->
+-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
++            <div class="cms-activity grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+               <!-- Profile Summary -->
+               <section class="cms-surface-card p-6 flex flex-col gap-5 h-full">
+                 <div class="flex items-center justify-between gap-2">
+@@ -923,7 +924,8 @@
+                 <div class="flex items-center gap-3.5">
+                   <div class="w-14 h-14 rounded-full overflow-hidden bg-[var(--cms-surface-subtle)] border border-[var(--cms-border-subtle)] flex items-center justify-center shrink-0">
+                     <img
+-                      v-if="profile.avatar && isSafeImageSrc(profile.avatar)"
++                      v-if="profile.avatar && profile.avatar !== failedAvatar && isSafeImageSrc(profile.avatar)"
++                      @error="failedAvatar = profile.avatar"
+                       :src="profile.avatar"
+                       alt="Profile avatar"
+                       width="56"
+@@ -983,36 +985,17 @@
+                   </p>
+                 </div>
+ 
+-                <div v-else class="flex-1 border border-[var(--cms-border-subtle)] rounded-[var(--cms-radius-nav)] overflow-x-auto cms-scrollbar">
+-                  <table class="w-full text-left border-collapse">
+-                    <thead>
+-                      <tr class="bg-[var(--cms-canvas)] border-b border-[var(--cms-border-subtle)] text-[12px] leading-[16px] text-[var(--cms-text-secondary)] font-medium">
+-                        <th class="py-2.5 px-3.5">Account</th>
+-                        <th class="py-2.5 px-3.5 whitespace-nowrap">Access</th>
+-                        <th class="py-2.5 px-3.5 text-right whitespace-nowrap">Signed in</th>
+-                      </tr>
+-                    </thead>
+-                    <tbody class="divide-y divide-[var(--cms-border-subtle)] text-[13px] leading-[20px]">
+-                      <tr
+-                        v-for="(session, idx) in loginHistory"
+-                        :key="idx"
+-                        class="hover:bg-[var(--cms-canvas)] transition-colors"
+-                      >
+-                        <td class="py-2.5 px-3.5 font-normal text-[var(--cms-text-primary)] break-words">
+-                          {{ session.email }}
+-                        </td>
+-                        <td class="py-2.5 px-3.5 whitespace-nowrap">
+-                          <AdminUiCmsBadge tone="blue">
+-                            {{ session.role }}
+-                          </AdminUiCmsBadge>
+-                        </td>
+-                        <td class="py-2.5 px-3.5 text-right cms-tabular font-light text-[var(--cms-text-secondary)] whitespace-nowrap">
+-                          {{ formatSessionTimeOnly(session.timestamp) }}
+-                        </td>
+-                      </tr>
+-                    </tbody>
+-                  </table>
+-                </div>
++                <ul v-else class="cms-sessions" aria-label="Recent sign-in sessions">
++                  <li v-for="(session, idx) in loginHistory" :key="idx">
++                    <div class="min-w-0">
++                      <div class="font-normal [overflow-wrap:anywhere]">{{ session.email }}</div>
++                      <div class="cms-supporting-text cms-tabular mt-1">
++                        <span class="sr-only">Signed in </span>{{ formatSessionTimeOnly(session.timestamp) }}
++                      </div>
++                    </div>
++                    <AdminUiCmsBadge tone="blue">{{ session.role }}</AdminUiCmsBadge>
++                  </li>
++                </ul>
+               </section>
+             </div>
+           </div>
+@@ -1022,7 +1005,7 @@
+         <template v-else-if="activeTab === 'profile'">
+           <AdminUiCmsPageHeader
+             title="Profile Header"
+-            description="Manage your profile information and social links displayed on your public profile."
++            description="Edit your introduction and social links."
+           >
+             <template v-if="hasUnsavedChanges" #badge>
+               <AdminUiCmsBadge tone="yellow" dot>Unsaved changes</AdminUiCmsBadge>
+@@ -1048,7 +1031,7 @@
+ 
+           <section
+             aria-labelledby="social-links-heading"
+-            class="mt-9 pt-9 border-t border-[var(--cms-border-subtle)]"
++            class="mt-7"
+           >
+             <div class="mb-5">
+               <h2 id="social-links-heading" class="cms-section-title">
+@@ -1168,7 +1151,7 @@
+           </template>
+         </div>
+ 
+-        <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
++        <div class="flex flex-row items-center gap-2 shrink-0">
+           <button
+             v-if="hasUnsavedChanges"
+             type="button"
+diff --git a/docs/COMPONENT_STATUS.md b/docs/COMPONENT_STATUS.md
+--- a/docs/COMPONENT_STATUS.md
++++ b/docs/COMPONENT_STATUS.md
+@@ -1,4 +1,6 @@
+ # Component Status Inventory (`COMPONENT_STATUS.md`)
++
++**CMS visual update** — The CMS views, sidebar, topbar, editor panels, settings and shared controls now use the [Midone presentation layer](../assets/css/cms/midone.css). This supersedes earlier visual status labels for CMS components.
+ 
+ > Living inventory of every active component in `components/` after Phase 0 cleanup.
+ > All redesign statuses remain `Awaiting owner direction` until the owner specifies component-level visual or functional changes. Follow [SKILL_WORKFLOW.md](SKILL_WORKFLOW.md) and [DESIGN.md](../DESIGN.md) when modifying components.
+diff --git a/docs/CURRENT_STATE.md b/docs/CURRENT_STATE.md
+--- a/docs/CURRENT_STATE.md
++++ b/docs/CURRENT_STATE.md
+@@ -1,4 +1,6 @@
+ # Current State Handoff (`CURRENT_STATE.md`)
++
++**CMS visual update** — Login, dashboard, profile and socials, link list and editor, General, Themes and Logo now share a Midone-inspired presentation. See [design notes](../DESIGN.md). Public theme rendering, authentication, storage and publishing contracts are unchanged.
+ 
+ **Phase**: Phase 2.7 — Searchable Icon Library & Popup Selector (**Implemented & Verified Locally**)
+ 
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -1,4 +1,6 @@
+ # Project Decisions Register (`DECISIONS.md`)
++
++**CMS direction update** — Midone UI supersedes the visual direction in DEC-10. Use the existing Vue components with scoped CMS styles and local Poppins fonts. Preserve the owner accent, light/dark preference and public theme boundaries. No additional UI dependency.
+ 
+ > Strictly separates **Confirmed Decisions** (established by project reality or explicit Phase 0 owner prompt) from **Pending Owner Decisions / Recommendations** (not yet approved). Never treat pending items as accepted decisions.
+ 
+diff --git a/assets/css/cms/midone.css b/assets/css/cms/midone.css
+new file mode 100644
+--- /dev/null
++++ b/assets/css/cms/midone.css
+@@ -0,0 +1,116 @@
++/* Midone-inspired inset workspace. Keep the rail independent of user-picked accents. */
++.cms-shell.cms-root { background: var(--cms-sidebar); }
++.cms-workspace { background: var(--cms-canvas); }
++.cms-side {
++  --cms-text-primary: #fff;
++  --cms-text-secondary: #d2e9e8;
++  --cms-text-subtle: #a4cdcc;
++  --cms-surface-hovered: #ffffff14;
++  --cms-border-subtle: #ffffff20;
++  --cms-focus: #c0f6ee;
++  background: var(--cms-sidebar);
++  border: 0;
++  color: white;
++}
++.cms-side-brand { height: 78px; margin-inline: 18px; padding-inline: 4px; }
++.cms-side-brand > div > div:first-child { border: 0; border-radius: 11px; width: 36px; height: 36px; background: var(--cms-primary); color: var(--cms-primary-fg); }
++.cms-side-label { text-transform: uppercase; font-size: 11px; letter-spacing: .11em; }
++.cms-side nav button {
++  min-height: 48px;
++  border-radius: 24px 0 0 24px;
++  padding-inline: 18px;
++  color: var(--cms-text-secondary);
++}
++.cms-side nav button[aria-current] {
++  background: var(--cms-canvas);
++  color: var(--cms-primary-text);
++}
++.cms-side nav button[aria-current]:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
++.cms-side-marker { position: absolute; right: 18px; width: 7px; height: 7px; background: currentColor; border-radius: 50%; }
++.cms-top { background: var(--cms-canvas); min-height: 64px; }
++.cms-top nav span[aria-hidden] { color: var(--cms-text-subtle); }
++.cms-root .cms-page-title { letter-spacing: -.035em; font-size: clamp(21px,2vw,26px); }
++.cms-heading > div:first-child { flex: 1 1 auto; }
++.cms-root .cms-surface-card { border-color: color-mix(in srgb,var(--cms-border-subtle) 66%,transparent); }
++.cms-root .cms-input { box-shadow: 0 1px 2px #132c4208; font-weight: 400; }
++.cms-root .cms-input:focus-visible { box-shadow: 0 0 0 3px var(--cms-focus-ring-soft); }
++.cms-root .cms-btn-primary:not(:disabled) { box-shadow: 0 3px 7px -3px var(--cms-primary-border); }
++.cms-root .cms-btn-secondary { border-color: var(--cms-border-default); }
++.cms-root .cms-dropdown-surface { padding: 6px; }
++.cms-root [role="dialog"] { border-radius: var(--cms-radius-modal); }
++.cms-root [role="dialog"] .cms-section-title { letter-spacing: -.02em; }
++.cms-profile-panels { display: grid; gap: 20px; grid-template-columns: minmax(0,1fr); }
++.cms-profile-panels > section, .cms-activity > section, .cms-metric { min-width: 0; }
++.cms-socials .cms-input { min-width: 0; }
++.cms-tabs { padding: 5px; background: var(--cms-surface); box-shadow: var(--cms-shadow-card); width: fit-content; max-width: 100%; border-radius: var(--cms-radius-card); }
++.cms-tabs [role="tab"] { border-radius: var(--cms-radius-control); min-height: 36px; font-size: 13px; padding-block: 8px; }
++.cms-tabs [aria-selected="true"] { background: var(--cms-primary); color: var(--cms-primary-fg); }
++.cms-tabs [aria-selected="false"]:hover { background: var(--cms-surface-hovered); }
++.cms-tabs [role="tab"]:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
++.cms-logo-list thead tr { background: var(--cms-surface-subtle); }
++.cms-logo-list:focus-visible { outline: 2px solid var(--cms-focus); outline-offset: -3px; }
++.cms-logo-list tbody tr:hover { background: var(--cms-surface-hovered); }
++.cms-glass-controls input[type="range"] { accent-color: var(--cms-primary-text); }
++.cms-links-toolbar { margin-bottom: 16px; }
++.cms-root .cms-link-row:hover { border-color: var(--cms-border-default); }
++.cms-root .cms-link-open { border-color: var(--cms-primary-border); }
++.cms-link-open > div:first-child { border-radius: var(--cms-radius-card) var(--cms-radius-card) 0 0; background: var(--cms-primary-subtle); }
++.cms-metric > div[aria-hidden] { border: 0; border-radius: 12px; }
++.cms-metric .cms-metric-value { letter-spacing: -.04em; }
++.cms-save-bar { box-shadow: 0 -4px 14px rgb(12 38 54 / 4%); }
++.cms-login { background: var(--cms-canvas); }
++.cms-auth { width: 100%; max-width: 430px; }
++.cms-auth-brand { display: none; }
++.cms-auth-form { min-width: 0; }
++@media (min-width: 900px) {
++  .cms-auth { max-width: 900px; display: grid; grid-template-columns: 44% minmax(0,1fr); border-radius: 24px; background: var(--cms-surface); box-shadow: var(--cms-shadow-overlay); }
++  .cms-auth-brand { display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--cms-sidebar); color: white; font-size: 26px; font-weight: 500; letter-spacing: -.04em; border-radius: 24px 0 0 24px; }
++  .cms-auth-brand svg { width: 38%; color: #91dfd5; margin-bottom: 16px; }
++  .cms-auth-form { padding: 42px; }
++  .cms-auth-form > .cms-surface-card { padding: 0; border: 0; box-shadow: none; }
++  .cms-auth-title { align-items: flex-start; text-align: left; }
++  .cms-auth-title > div:first-child { display: none; }
++}
++@media (min-width: 1024px) {
++  .cms-shell .cms-workspace { height: auto; margin: 14px 14px 14px 0; border-radius: 24px; }
++  .cms-shell .cms-main-content { padding-block: 28px 36px; }
++  .cms-shell .cms-page-px { padding-inline: clamp(24px,2.6vw,52px); }
++  .cms-side nav button[aria-current]::before,
++  .cms-side nav button[aria-current]::after {
++    content: ""; position: absolute; right: 0; width: 18px; height: 18px; pointer-events: none;
++  }
++  .cms-side nav button[aria-current]::before { top: -18px; border-bottom-right-radius: 100%; box-shadow: 6px 6px 0 5px var(--cms-canvas); }
++  .cms-side nav button[aria-current]::after { bottom: -18px; border-top-right-radius: 100%; box-shadow: 6px -6px 0 5px var(--cms-canvas); }
++}
++@media (min-width: 1280px) {
++  .cms-profile-panels { grid-template-columns: minmax(320px, .85fr) minmax(0, 1.55fr); }
++  .cms-profile-panels > section:first-child > div { flex-direction: column; align-items: flex-start; }
++  .cms-profile-panels > section:first-child > div:nth-child(2) { align-items: center; }
++  .cms-profile-panels > section:first-child > div:nth-child(2) > div:last-child { text-align: center; }
++  .cms-profile-panels > section:first-child > div:nth-child(2) > div:last-child > div { justify-content: center; }
++}
++@media (max-width: 639px) {
++  .cms-top { min-height: 56px; }
++  .cms-heading { margin-bottom: 18px; }
++  .cms-metrics { gap: 12px; }
++  .cms-metrics .cms-metric { padding: 14px; position: relative; }
++  .cms-metric > div[aria-hidden] { width: 26px; height: 26px; position: absolute; right: 12px; top: 42px; }
++  .cms-metric > div[aria-hidden] svg { width: 16px; height: 16px; }
++  .cms-root .cms-surface-card.p-6 { padding: 16px; }
++  .cms-tabs { width: 100%; }
++  .cms-tabs [role="tab"] { flex: 1; padding-inline: 8px; }
++  .cms-links-toolbar > div:last-child { flex-direction: row; flex-wrap: wrap; }
++  .cms-links-toolbar .cms-btn { flex: 1 1 auto; width: auto; }
++  .cms-save-bar { gap: 6px; padding-top: 8px; }
++  .cms-save-bar .cms-btn { flex: 1 1 0%; min-width: 0; padding-inline: 6px; }
++}
++.cms-sessions li {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  flex-wrap: wrap;
++  gap: 8px;
++  padding-block: 14px;
++  border-top: 1px solid var(--cms-border-subtle);
++}
++.cms-sessions li > div { flex: 1 1 180px; }

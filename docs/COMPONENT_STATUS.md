@@ -1,5 +1,9 @@
 # Component Status Inventory (`COMPONENT_STATUS.md`)
 
+**Dusty Red CMS** — Fixed light and dark palettes in [tokens.css](../assets/css/cms/tokens.css) supersede earlier CMS accent synchronization. The profile accent continues to drive public themes and their previews.
+
+**CMS visual update** — The CMS views, sidebar, topbar, editor panels, settings and shared controls now use the [Midone presentation layer](../assets/css/cms/midone.css). This supersedes earlier visual status labels for CMS components.
+
 > Living inventory of every active component in `components/` after Phase 0 cleanup.
 > All redesign statuses remain `Awaiting owner direction` until the owner specifies component-level visual or functional changes. Follow [SKILL_WORKFLOW.md](SKILL_WORKFLOW.md) and [DESIGN.md](../DESIGN.md) when modifying components.
 

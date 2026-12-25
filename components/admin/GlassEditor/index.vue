@@ -117,7 +117,7 @@ function handleWallpaperCropClose() {
 </script>
 
 <template>
-  <section class="cms-surface-card p-4 sm:p-6 space-y-5">
+  <section class="cms-glass-controls cms-surface-card p-4 sm:p-6 space-y-5">
     <div class="flex flex-wrap justify-between items-start gap-3">
       <div>
         <h2 class="cms-section-title">Liquid Glass customization</h2>

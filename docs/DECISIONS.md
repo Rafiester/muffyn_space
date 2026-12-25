@@ -1,5 +1,9 @@
 # Project Decisions Register (`DECISIONS.md`)
 
+**Dusty Red CMS** — Fixed light and dark palettes in [tokens.css](../assets/css/cms/tokens.css) supersede earlier CMS accent synchronization. The profile accent continues to drive public themes and their previews.
+
+**CMS direction update** — Midone UI supersedes the visual direction in DEC-10. Use the existing Vue components with scoped CMS styles and local Poppins fonts. Preserve the owner accent, light/dark preference and public theme boundaries. No additional UI dependency.
+
 > Strictly separates **Confirmed Decisions** (established by project reality or explicit Phase 0 owner prompt) from **Pending Owner Decisions / Recommendations** (not yet approved). Never treat pending items as accepted decisions.
 
 ---

@@ -161,7 +161,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="space-y-3">
     <!-- Compact Toolbar -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
+    <div class="cms-links-toolbar flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
       <div class="flex items-center gap-2.5">
         <h2 class="cms-section-title">
           All links

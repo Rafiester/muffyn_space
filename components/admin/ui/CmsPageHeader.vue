@@ -6,7 +6,7 @@ defineProps<{
 </script>
 
 <template>
-  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 mb-5 border-b border-[var(--cms-border-subtle)]">
+  <div class="cms-heading flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-6">
     <div class="min-w-0">
       <div class="flex flex-wrap items-center gap-2.5">
         <h1 class="cms-page-title">

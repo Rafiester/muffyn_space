@@ -29,7 +29,7 @@ const sectionLabels: Record<AdminTabType, string> = {
 </script>
 
 <template>
-  <header class="h-[60px] shrink-0 bg-[var(--cms-header)] border-b border-[var(--cms-border-subtle)] cms-page-px flex items-center justify-between gap-3">
+  <header class="cms-top h-[60px] shrink-0 bg-[var(--cms-header)] border-b border-[var(--cms-border-subtle)] cms-page-px flex items-center justify-between gap-3">
     <!-- Left: Single Mobile Hamburger + Breadcrumb -->
     <div class="flex items-center gap-2.5 min-w-0">
       <button
@@ -60,14 +60,14 @@ const sectionLabels: Record<AdminTabType, string> = {
           {{ sectionLabels[activeTab] }}
         </span>
         <template v-if="activeTab === 'settings' && settingsTab === 'appearance'">
-          <span class="text-[var(--cms-border-default)] select-none" aria-hidden="true">/</span>
-          <span class="font-normal text-[var(--cms-text-secondary)] truncate">
+          <span class="hidden sm:inline text-[var(--cms-border-default)] select-none" aria-hidden="true">/</span>
+          <span class="hidden sm:inline font-normal text-[var(--cms-text-secondary)] truncate">
             Themes
           </span>
         </template>
         <template v-else-if="activeTab === 'settings' && settingsTab === 'master-logo'">
-          <span class="text-[var(--cms-border-default)] select-none" aria-hidden="true">/</span>
-          <span class="font-normal text-[var(--cms-text-secondary)] truncate">
+          <span class="hidden sm:inline text-[var(--cms-border-default)] select-none" aria-hidden="true">/</span>
+          <span class="hidden sm:inline font-normal text-[var(--cms-text-secondary)] truncate">
             Logo
           </span>
         </template>

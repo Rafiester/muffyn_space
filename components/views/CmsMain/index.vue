@@ -8,9 +8,7 @@ import { useCmsTheme } from '../../../composables/useCmsTheme';
 import { useProfileData, type CmsPersistedSnapshot, type DraftPdfsMap } from '../../../composables/useProfileData';
 import { buildPublicPdfPath, generateCvPdfFilename, isInternalPdfPath } from '../../../lib/pdfDocument';
 import {
-  DEFAULT_ACCENT_COLOR,
   parseHexColor,
-  readCachedAccentColor,
 } from '../../../lib/accentColor';
 import { extractSocialCards, normalizeProfile } from '../../../lib/dataNormalizer';
 import { inferImageMimeType, validateTwitterUsername } from '../../../lib/seo';
@@ -43,7 +41,6 @@ const {
   acquireCmsAppearance,
   syncCmsAppearance,
   releaseCmsAppearance,
-  setCmsAccent,
 } = useCmsTheme();
 const { loadCmsData: fetchCmsData, saveCmsData, clearCmsCache } = useProfileData();
 
@@ -58,6 +55,7 @@ const activeTab = shallowRef<AdminTabType>('dashboard');
 const activeSettingsTab = shallowRef<SettingsSubTab>('general');
 const mainScrollRef = useTemplateRef<HTMLElement>('mainScroll');
 
+const failedAvatar = shallowRef<string>();
 const profile = ref<ProfileData>(normalizeProfile(null));
 const links = ref<LinkItem[]>([]);
 const customLogos = ref<MasterLogo[]>([]);
@@ -136,30 +134,9 @@ const faviconUrl = computed(() => {
   return candidate && isSafeImageSrc(candidate, { allowSvg: true }) ? candidate : '/favicon.ico';
 });
 
-const lastValidAccent = shallowRef<string>(readCachedAccentColor());
+acquireCmsAppearance();
 
-acquireCmsAppearance(lastValidAccent.value);
-
-watch(
-  () => profile.value.accentColor,
-  (val) => {
-    const parsed = parseHexColor(val);
-    if (parsed) {
-      lastValidAccent.value = parsed;
-    } else if (!val || !val.trim()) {
-      lastValidAccent.value = DEFAULT_ACCENT_COLOR;
-    }
-  },
-);
-
-watch(
-  lastValidAccent,
-  (accent) => {
-    setCmsAccent(accent);
-  },
-);
-
-const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#101214' : '#F7F8FA'));
+const themeColorMeta = computed(() => (cmsTheme.value === 'dark' ? '#151517' : '#F8F8F9'));
 
 useHead({
   title: 'Admin CMS | Muffyn Space',
@@ -224,7 +201,7 @@ const handleBeforeUnload = (e: BeforeUnloadEvent) => {
 let authSubscription: Subscription | null = null;
 
 onMounted(async () => {
-  syncCmsAppearance(lastValidAccent.value);
+  syncCmsAppearance();
   window.addEventListener('beforeunload', handleBeforeUnload);
 
   const savedHistory = localStorage.getItem('cms-login-history');
@@ -257,9 +234,6 @@ onMounted(async () => {
   links.value = result.links;
   customLogos.value = result.customLogos;
   profileId.value = result.profileId;
-  const loadedAccent = parseHexColor(result.profile.accentColor) ?? DEFAULT_ACCENT_COLOR;
-  lastValidAccent.value = loadedAccent;
-  setCmsAccent(loadedAccent);
   lastSavedBundle.value = {
     profile: result.profile,
     links: result.links,
@@ -749,7 +723,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
           <div class="cms-skeleton h-4 w-72 max-w-full" />
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="cms-metrics grid grid-cols-2 xl:grid-cols-4 gap-5">
           <div v-for="n in 4" :key="n" class="cms-surface-card p-5 space-y-3">
             <div class="cms-skeleton h-3.5 w-24" />
             <div class="cms-skeleton h-8 w-14" />
@@ -762,7 +736,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
 
   <!-- Application Frame -->
   <div v-else class="cms-root cms-shell" :data-cms-theme="cmsTheme">
-    <!-- Notification Banner (Atlassian Flag pattern) -->
+    <!-- Notification banner -->
     <AdminUiCmsToast :toast="toast" @dismiss="toast = null" />
 
     <!-- Delete Link Confirmation Dialog -->
@@ -821,7 +795,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
         <template v-if="activeTab === 'dashboard'">
           <AdminUiCmsPageHeader
             title="Dashboard"
-            description="Overview of your public profile, links, and recent CMS sessions."
+            description="Your profile, published links and recent activity."
           >
             <template #actions>
               <button
@@ -843,9 +817,9 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
 
           <div class="space-y-5">
             <!-- Pastel Summary Metrics -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div class="cms-metrics grid grid-cols-2 xl:grid-cols-4 gap-5">
               <!-- Total links (Pastel Blue) -->
-              <div class="cms-surface-card p-5 flex items-start justify-between gap-3">
+              <div class="cms-metric cms-surface-card p-5 flex items-start justify-between gap-3">
                 <div>
                   <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-secondary)]">Total links</div>
                   <div class="cms-metric-value mt-2">
@@ -861,7 +835,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
               </div>
 
               <!-- Active links (Pastel Mint) -->
-              <div class="cms-surface-card p-5 flex items-start justify-between gap-3">
+              <div class="cms-metric cms-surface-card p-5 flex items-start justify-between gap-3">
                 <div>
                   <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-secondary)]">Active links</div>
                   <div class="cms-metric-value mt-2">
@@ -877,7 +851,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
               </div>
 
               <!-- Featured links (Pastel Peach) -->
-              <div class="cms-surface-card p-5 flex items-start justify-between gap-3">
+              <div class="cms-metric cms-surface-card p-5 flex items-start justify-between gap-3">
                 <div>
                   <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-secondary)]">Featured links</div>
                   <div class="cms-metric-value mt-2">
@@ -893,7 +867,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
               </div>
 
               <!-- Inactive links (Pastel Lavender) -->
-              <div class="cms-surface-card p-5 flex items-start justify-between gap-3">
+              <div class="cms-metric cms-surface-card p-5 flex items-start justify-between gap-3">
                 <div>
                   <div class="text-[14px] leading-[20px] font-medium text-[var(--cms-text-secondary)]">Inactive links</div>
                   <div class="cms-metric-value mt-2">
@@ -910,7 +884,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
             </div>
 
             <!-- Profile Snapshot + Recent Sessions (Equal 50:50 Stretch Grid) -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+            <div class="cms-activity grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
               <!-- Profile Summary -->
               <section class="cms-surface-card p-6 flex flex-col gap-5 h-full">
                 <div class="flex items-center justify-between gap-2">
@@ -923,7 +897,8 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
                 <div class="flex items-center gap-3.5">
                   <div class="w-14 h-14 rounded-full overflow-hidden bg-[var(--cms-surface-subtle)] border border-[var(--cms-border-subtle)] flex items-center justify-center shrink-0">
                     <img
-                      v-if="profile.avatar && isSafeImageSrc(profile.avatar)"
+                      v-if="profile.avatar && profile.avatar !== failedAvatar && isSafeImageSrc(profile.avatar)"
+                      @error="failedAvatar = profile.avatar"
                       :src="profile.avatar"
                       alt="Profile avatar"
                       width="56"
@@ -983,36 +958,17 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
                   </p>
                 </div>
 
-                <div v-else class="flex-1 border border-[var(--cms-border-subtle)] rounded-[var(--cms-radius-nav)] overflow-x-auto cms-scrollbar">
-                  <table class="w-full text-left border-collapse">
-                    <thead>
-                      <tr class="bg-[var(--cms-canvas)] border-b border-[var(--cms-border-subtle)] text-[12px] leading-[16px] text-[var(--cms-text-secondary)] font-medium">
-                        <th class="py-2.5 px-3.5">Account</th>
-                        <th class="py-2.5 px-3.5 whitespace-nowrap">Access</th>
-                        <th class="py-2.5 px-3.5 text-right whitespace-nowrap">Signed in</th>
-                      </tr>
-                    </thead>
-                    <tbody class="divide-y divide-[var(--cms-border-subtle)] text-[13px] leading-[20px]">
-                      <tr
-                        v-for="(session, idx) in loginHistory"
-                        :key="idx"
-                        class="hover:bg-[var(--cms-canvas)] transition-colors"
-                      >
-                        <td class="py-2.5 px-3.5 font-normal text-[var(--cms-text-primary)] break-words">
-                          {{ session.email }}
-                        </td>
-                        <td class="py-2.5 px-3.5 whitespace-nowrap">
-                          <AdminUiCmsBadge tone="blue">
-                            {{ session.role }}
-                          </AdminUiCmsBadge>
-                        </td>
-                        <td class="py-2.5 px-3.5 text-right cms-tabular font-light text-[var(--cms-text-secondary)] whitespace-nowrap">
-                          {{ formatSessionTimeOnly(session.timestamp) }}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                <ul v-else class="cms-sessions" aria-label="Recent sign-in sessions">
+                  <li v-for="(session, idx) in loginHistory" :key="idx">
+                    <div class="min-w-0">
+                      <div class="font-normal [overflow-wrap:anywhere]">{{ session.email }}</div>
+                      <div class="cms-supporting-text cms-tabular mt-1">
+                        <span class="sr-only">Signed in </span>{{ formatSessionTimeOnly(session.timestamp) }}
+                      </div>
+                    </div>
+                    <AdminUiCmsBadge tone="blue">{{ session.role }}</AdminUiCmsBadge>
+                  </li>
+                </ul>
               </section>
             </div>
           </div>
@@ -1022,7 +978,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
         <template v-else-if="activeTab === 'profile'">
           <AdminUiCmsPageHeader
             title="Profile Header"
-            description="Manage your profile information and social links displayed on your public profile."
+            description="Edit your introduction and social links."
           >
             <template v-if="hasUnsavedChanges" #badge>
               <AdminUiCmsBadge tone="yellow" dot>Unsaved changes</AdminUiCmsBadge>
@@ -1048,7 +1004,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
 
           <section
             aria-labelledby="social-links-heading"
-            class="mt-9 pt-9 border-t border-[var(--cms-border-subtle)]"
+            class="mt-7"
           >
             <div class="mb-5">
               <h2 id="social-links-heading" class="cms-section-title">
@@ -1168,7 +1124,7 @@ const navigateToTab = (tab: AdminTabType | 'appearance' | 'socials', settingsSec
           </template>
         </div>
 
-        <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+        <div class="flex flex-row items-center gap-2 shrink-0">
           <button
             v-if="hasUnsavedChanges"
             type="button"

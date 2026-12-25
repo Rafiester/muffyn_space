@@ -127,7 +127,7 @@ defineExpose({
 </script>
 
 <template>
-  <section class="cms-surface-card p-6 w-full min-w-0">
+  <section class="cms-socials cms-surface-card p-6 w-full min-w-0">
     <!-- Lightweight Empty State -->
     <div
       v-if="rows.length === 0"
